@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>AeroPath UK — CAA VFR Prototype (v9)</title>
+  <style>
+    :root {
+      --bg: #070d16; --panel: #101824; --card: #0b121c; --border: #243347;
+      --text: #e6eef8; --muted: #8fa3bc; --accent: #38bdf8;
+      --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444; --auto: #a855f7;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; width: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+    body { display: grid; grid-template-columns: 380px 1fr; height: 100dvh; }
+
+    aside {
+      background: var(--panel); border-right: 1px solid var(--border);
+      padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; z-index: 5;
+      -webkit-overflow-scrolling: touch;
+    }
+    h1 { font-size: 16px; margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 4px 0 3px; }
+    .sub { font-size: 11px; color: var(--muted); line-height: 1.35; }
+    .badge { font-size: 10px; padding: 2px 6px; border-radius: 99px; background: rgba(56,189,248,.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,.35); white-space: nowrap; }
+    .section { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; display: flex; flex-direction: column; gap: 6px; }
+    label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    select, input, button {
+      width: 100%; padding: 8px 9px; border-radius: 6px; border: 1px solid var(--border);
+      background: #0f1723; color: var(--text); font-size: 13px;
+    }
+    button { cursor: pointer; background: #19283c; font-weight: 600; transition: background .15s; min-height: 36px; }
+    button:hover { background: #223752; }
+    button.primary { background: #0284c7; border-color: #0369a1; color: #fff; }
+    button.primary:hover { background: #0369a1; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .checkline { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text); cursor: pointer; min-height: 28px; }
+    .checkline input { width: 16px; height: 16px; margin: 0; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .stat { background: #0d1520; border: 1px solid var(--border); border-radius: 6px; padding: 7px; font-variant-numeric: tabular-nums; }
+    .stat .k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .stat .v { font-size: 13px; font-weight: 700; margin-top: 2px; }
+    .alert { padding: 8px 9px; border-radius: 6px; font-size: 11.5px; line-height: 1.38; border: 1px solid transparent; }
+    .alert.ok { background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.35); color: #86efac; }
+    .alert.warn { background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.42); color: #fcd34d; }
+    .alert.bad { background: rgba(239,68,68,.16); border-color: rgba(239,68,68,.45); color: #fca5a5; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10.5px; color: var(--muted); }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 4px 3px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .wb-bar-wrap { height: 7px; background: #1e293b; border-radius: 4px; overflow: hidden; margin-top: 2px; }
+    .wb-bar { height: 100%; background: var(--ok); width: 50%; transition: width .2s, background .2s; }
+
+    
+    .mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #070d16; padding: 3px; border-radius: 7px; border: 1px solid var(--border); }
+    .mode-tab {
+      background: transparent; border: none; color: var(--muted); padding: 6px 8px;
+      font-size: 11.5px; font-weight: 600; border-radius: 5px; min-height: 30px;
+    }
+    .mode-tab.active { background: #1e3a5f; color: #fff; }
+    .tab-pane { display: none; flex-direction: column; gap: 6px; }
+    .tab-pane.active { display: flex; }
+    .stop-row {
+      display: grid; grid-template-columns: 24px 1fr 28px 28px 28px; gap: 4px; align-items: center;
+    }
+    .stop-badge {
+      width: 22px; height: 22px; border-radius: 50%; background: #2563eb; color: #fff;
+      font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+    .stop-btn {
+      padding: 0; min-height: 30px; height: 30px; font-size: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    
+    .stop-row-wrap { display: flex; flex-direction: column; gap: 3px; background: #0d1520; border: 1px solid var(--border); border-radius: 6px; padding: 5px; }
+    .stop-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; color: var(--muted); padding-left: 28px; }
+    .stop-meta input[type="time"] {
+      width: auto; padding: 2px 6px; min-height: 24px; font-size: 11px; border-radius: 4px;
+    }
+    .time-pill { font-variant-numeric: tabular-nums; color: #7dd3fc; font-weight: 600; }
+
+    /* Map container */
+    #mapWrap { position: relative; width: 100%; height: 100%; background: #091525; overflow: hidden; touch-action: none; }
+    canvas#mapCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+    .map-pill {
+      position: absolute; top: 10px; left: 10px; right: 54px; z-index: 3; max-width: 520px;
+      background: rgba(11,18,28,.88); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; font-size: 11px; color: var(--text);
+      backdrop-filter: blur(6px); pointer-events: none;
+    }
+    .map-pill strong { color: #7dd3fc; }
+    .map-controls {
+      position: absolute; top: 10px; right: 10px; z-index: 3;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .map-controls button { width: 38px; height: 38px; padding: 0; font-size: 18px; background: rgba(16,24,36,.92); border-radius: 8px; }
+    .map-status {
+      position: absolute; bottom: 10px; left: 10px; z-index: 3;
+      background: rgba(11,18,28,.86); border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 9px; font-size: 11px; color: var(--muted);
+    }
+
+    /* Mobile bottom-sheet toggle */
+    #sheetToggle {
+      display: none; position: fixed; bottom: 14px; right: 14px; z-index: 12;
+      width: auto; padding: 10px 16px; border-radius: 99px;
+      background: #0284c7; border: 1px solid #38bdf8; color: #fff;
+      box-shadow: 0 6px 20px rgba(0,0,0,.5); font-size: 13px;
+    }
+
+    /* Mobile responsive layout */
+    @media (max-width: 820px) {
+      body { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+      #mapWrap { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1; }
+      aside {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+        height: 62dvh; border-right: none; border-top: 2px solid var(--accent);
+        border-radius: 16px 16px 0 0; padding: 12px 14px calc(70px + env(safe-area-inset-bottom));
+        transform: translateY(100%); transition: transform .25s ease;
+        box-shadow: 0 -10px 30px rgba(0,0,0,.6);
+      }
+      body.sheet-open aside { transform: translateY(0); }
+      #sheetToggle { display: inline-flex; align-items: center; gap: 6px; bottom: calc(14px + env(safe-area-inset-bottom)); }
+      .map-status { bottom: calc(14px + env(safe-area-inset-bottom)); }
+      .map-pill { font-size: 10px; padding: 5px 8px; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidePanel">
+    <div>
+      <h1>AeroPath UK <span class="badge">v9 · GPS & Offline</span></h1>
+      <div class="sub">Planning prototype only — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
+    </div>
+
+    <div class="section">
+      <h2>Map Background &amp; Layers</h2>
+      <label for="tileSource">Map Background Style</label>
+      <select id="tileSource">
+        <option value="osm" selected>OpenStreetMap Standard (Default)</option>
+        <option value="carto_dark">CartoDB Dark Matter (Online)</option>
+        <option value="carto_light">CartoDB Positron Light (Online)</option>
+        <option value="offline">Offline UK Outline Only (No Data)</option>
+      </select>
+      <div id="tileStatus" class="sub">Loading OpenStreetMap tiles (auto-cached for offline use)…</div>
+      <div class="row2">
+        <label class="checkline"><input id="gpsToggle" type="checkbox" /> Live GPS Location</label>
+        <button id="cacheTilesBtn" type="button" style="min-height:28px; padding:4px 8px; font-size:11px;">Cache View Offline</button>
+      </div>
+      <div id="gpsStatus" class="sub">GPS: Off (tap to enable device location).</div>
+      <div class="row2">
+        <label class="checkline"><input id="autoAvoid" type="checkbox" checked /> Auto-avoid NFZ</label>
+        <label class="checkline"><input id="showAirfields" type="checkbox" checked /> UK Airfields</label>
+      </div>
+      <div class="row2">
+        <label class="checkline"><input id="showGrid" type="checkbox" checked /> Lat/Lon Grid</label>
+        <label class="checkline"><input id="showLabels" type="checkbox" checked /> Airspace Labels</label>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Aircraft Profile (CAA Standard Units)</h2>
+      <label for="craft">Aircraft Preset</label>
+      <select id="craft">
+        <option value="sportstar">Evektor SportStar (LAA Microlight / VLA)</option>
+        <option value="monsun">Bölkow Bo 209 Monsun (SEP)</option>
+        <option value="c172">Cessna 172S Skyhawk (SEP)</option>
+        <option value="pa28">Piper PA-28 Archer III (SEP)</option>
+      </select>
+
+      <div class="row3">
+        <div><label>Cruise (kt)</label><input id="tas" type="number" step="1" /></div>
+        <div><label>Ceiling (ft)</label><input id="ceil" type="number" step="500" /></div>
+        <div><label>Burn (L/hr)</label><input id="burn" type="number" step="0.5" /></div>
+      </div>
+      <div class="row3">
+        <div><label>Max Fuel (L)</label><input id="maxFuel" type="number" step="1" /></div>
+        <div><label>Empty Wt (kg)</label><input id="emptyWt" type="number" step="1" /></div>
+        <div><label>MTOW (kg)</label><input id="mtow" type="number" step="1" /></div>
+      </div>
+      <div class="row2">
+        <div><label>Pilot / Crew (kg)</label><input id="crewWt" type="number" value="85" step="5" min="0" /></div>
+        <div><label>Passengers (kg)</label><input id="paxWt" type="number" value="75" step="5" min="0" /></div>
+      </div>
+      <div class="row2">
+        <div><label>Baggage (kg)</label><input id="bagWt" type="number" value="15" step="2" min="0" /></div>
+        <div><label>Fuel On Board (L)</label><input id="fuelLoad" type="number" step="2" min="0" /></div>
+      </div>
+      <div class="sub" id="burnAdjText">Effective Fuel Burn: —</div>
+      <div class="sub" id="wbText">W&amp;B: —</div>
+      <div class="wb-bar-wrap"><div id="wbBar" class="wb-bar"></div></div>
+      <div class="sub" id="rangeText">Max Range: —</div>
+    </div>
+
+    <div class="section">
+      <h2>Path Navigation &amp; Weather</h2>
+      <div class="row3">
+        <div><label for="alt">Alt (ft)</label><input id="alt" type="number" value="3500" step="500" min="500" max="25000" /></div>
+        <div><label for="wind">Headwind (kt)</label><input id="wind" type="number" value="10" step="5" min="-80" max="100" /></div>
+        <div><label for="reserveMin">Reserve (min)</label><input id="reserveMin" type="number" value="30" step="15" min="30" max="90" /></div>
+      </div>
+      <div class="row2">
+        <label class="checkline"><input id="showTiming" type="checkbox" checked /> Show Waypoint Timing</label>
+        <div>
+          <label for="timeDisplayMode" style="margin-bottom:1px;">Time Format</label>
+          <select id="timeDisplayMode" style="padding:4px 6px; min-height:28px; font-size:11.5px;">
+            <option value="eta">Real Time (ETA Clock)</option>
+            <option value="elapsed">Travel Time (Xh Ym)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mode-tabs" role="tablist">
+        <button id="tabAirfields" class="mode-tab active" type="button" role="tab">Airfield Route</button>
+        <button id="tabCoords" class="mode-tab" type="button" role="tab">Custom Coordinates</button>
+      </div>
+
+      <!-- Tab 1: Predefined Airfields Multi-Leg Builder -->
+      <div id="paneAirfields" class="tab-pane active">
+        <div class="sub">Pick departure, destination, and add as many stops or return legs as you want.</div>
+        <div id="stopsList" style="display:flex; flex-direction:column; gap:5px;"></div>
+        <div class="row2">
+          <button id="addStopBtn" type="button">+ Add Stop</button>
+          <button id="addReturnBtn" type="button">↩ Add Return Leg</button>
+        </div>
+        <button id="applyRouteBtn" class="primary" type="button">Plot Airfield Route</button>
+      </div>
+
+      <!-- Tab 2: Custom Lat/Lon Coordinates -->
+      <div id="paneCoords" class="tab-pane">
+        <label for="coordInput">Add Coordinate (lat, lon)</label>
+        <div class="row2">
+          <input id="coordInput" placeholder="52.454, -1.748" />
+          <button id="addCoordBtn" type="button">Add Waypoint</button>
+        </div>
+        <div class="sub">Or tap directly anywhere on the map to drop custom pins.</div>
+      </div>
+
+      <div class="row3" style="margin-top:2px;">
+        <button id="demoBtn" type="button">EGLL → EGPH</button>
+        <button id="shortDemoBtn" type="button">EGKB → EGBJ</button>
+        <button id="clearBtn" type="button">Clear</button>
+      </div>
+    </div>
+
+    <div id="statusBox" class="alert ok">Route ready</div>
+
+    <div class="legend">
+      <span><i class="swatch" style="background:#22c55e;"></i>Clear</span>
+      <span><i class="swatch" style="background:#f59e0b;"></i>TMA/CTR Advisory</span>
+      <span><i class="swatch" style="background:#ef4444;"></i>NFZ / Limit / Refuel</span>
+      <span><i class="swatch" style="background:#a855f7;"></i>Auto-Detour</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Distance</div><div id="mDist" class="v">0 NM</div></div>
+      <div class="stat"><div class="k">ETE</div><div id="mEte" class="v">0m</div></div>
+      <div class="stat"><div class="k">Fuel Req</div><div id="mFuel" class="v">0 L</div></div>
+    </div>
+
+    <div class="section">
+      <h2>Pilot Log (PLOG) · Right-click/long-press pin to delete</h2>
+      <table>
+        <thead><tr><th>Leg</th><th>NM</th><th>TRK</th><th>Time</th><th>Fuel</th><th>Status</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </aside>
+
+  <div id="mapWrap">
+    <canvas id="mapCanvas"></canvas>
+    <div class="map-pill">
+      <strong>Tap</strong> to add waypoint · <strong>Drag</strong> pin to move · <strong>Pan/Pinch</strong> to navigate
+    </div>
+    <div id="offPathBanner" style="display:none; position:absolute; top:48px; left:10px; right:54px; max-width:440px; z-index:4; background:rgba(220,38,38,0.94); border:1px solid #fca5a5; color:#fff; border-radius:6px; padding:7px 10px; font-size:12px; font-weight:700; box-shadow:0 4px 16px rgba(0,0,0,0.45);">
+      ⚠ OFF PATH — Redrawing intercept line back to active route
+    </div>
+    <div class="map-controls">
+      <button id="zoomIn" title="Zoom in">+</button>
+      <button id="zoomOut" title="Zoom out">−</button>
+      <button id="resetView" title="Reset UK view" style="font-size:11px;">UK</button>
+    </div>
+    <div id="cursorPos" class="map-status">53.600°N, 2.200°W</div>
+  </div>
+
+  <button id="sheetToggle" type="button">☰ Plan &amp; Stats</button>
+
+  <script>
+    // =========================================================================
+    // 1. AIRCRAFT PROFILES (CAA Standard Units: kt, ft, NM, kg, L, L/hr)
+    // =========================================================================
+    const FUEL_KG_PER_L = 0.72;
+    const AIRCRAFT_PRESETS = {
+      sportstar: { name: 'Evektor SportStar', tas: 102, ceil: 10000, burn: 16.0, maxFuel: 120, emptyWt: 300, mtow: 600, cgMin: 22.0, cgMax: 33.0, cgEst: 26.5, defaultFuel: 80 },
+      monsun:    { name: 'Bölkow Bo 209 Monsun', tas: 125, ceil: 14500, burn: 32.0, maxFuel: 140, emptyWt: 484, mtow: 820, cgMin: 19.0, cgMax: 31.0, cgEst: 25.0, defaultFuel: 120 },
+      c172:      { name: 'Cessna 172S Skyhawk', tas: 118, ceil: 14000, burn: 36.0, maxFuel: 212, emptyWt: 767, mtow: 1157, cgMin: 35.0, cgMax: 47.3, cgEst: 41.0, defaultFuel: 160 },
+      pa28:      { name: 'Piper PA-28 Archer III', tas: 125, ceil: 14000, burn: 38.0, maxFuel: 182, emptyWt: 740, mtow: 1157, cgMin: 82.0, cgMax: 93.0, cgEst: 88.5, defaultFuel: 150 }
+    };
+
+    const TILE_PROVIDERS = {
+      carto_dark:  { name: 'CartoDB Dark Matter', url: (z,x,y) => `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png` },
+      osm:         { name: 'OpenStreetMap',       url: (z,x,y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png` },
+      carto_light: { name: 'CartoDB Positron',    url: (z,x,y) => `https://a.basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png` },
+      offline:     { name: 'Offline Outline',     url: null }
+    };
+
+    // =========================================================================
+    // 2. BUILT-IN UK COASTLINES, AIRSPACES & AIRFIELDS
+    // =========================================================================
+    const GB_COAST = [
+      [-5.71,50.07],[-5.20,49.96],[-4.75,50.25],[-4.14,50.37],[-3.53,50.47],[-3.00,50.69],
+      [-2.45,50.60],[-1.95,50.71],[-1.30,50.80],[-0.78,50.78],[-0.14,50.82],[0.60,50.86],
+      [1.30,51.12],[1.45,51.37],[0.90,51.39],[0.55,51.48],[0.95,51.62],[1.20,51.88],
+      [1.76,52.48],[1.73,52.65],[1.25,52.95],[0.50,52.95],[0.35,53.05],[0.05,52.80],
+      [0.05,53.15],[0.30,53.50],[-0.15,53.58],[-0.08,53.92],[-0.40,54.28],[-0.61,54.49],
+      [-1.05,54.62],[-1.36,54.91],[-1.45,55.15],[-1.58,55.41],[-2.01,55.77],[-2.45,55.98],
+      [-2.85,56.01],[-3.18,55.96],[-3.45,56.00],[-2.75,56.20],[-2.85,56.45],[-2.55,56.60],
+      [-2.10,57.15],[-1.78,57.51],[-2.05,57.69],[-2.85,57.68],[-3.50,57.65],[-4.05,57.60],
+      [-3.75,57.95],[-3.05,58.64],[-3.70,58.58],[-4.40,58.50],[-5.00,58.62],[-5.15,58.15],
+      [-5.45,57.90],[-5.80,57.45],[-5.50,57.10],[-6.15,56.75],[-5.65,56.45],[-5.80,56.00],
+      [-5.65,55.45],[-5.30,55.35],[-4.95,55.05],[-4.85,54.68],[-4.40,54.75],[-3.55,54.85],
+      [-3.65,54.45],[-3.25,54.10],[-2.85,53.85],[-3.05,53.40],[-3.85,53.32],[-4.65,53.20],
+      [-4.70,52.80],[-4.10,52.40],[-4.80,52.00],[-5.30,51.85],[-5.15,51.60],[-4.00,51.55],
+      [-3.15,51.45],[-2.85,51.20],[-3.45,51.22],[-4.15,51.18],[-4.55,50.82],[-5.10,50.45],
+      [-5.71,50.07]
+    ];
+    const NI_COAST = [
+      [-8.10,54.52],[-7.70,54.15],[-7.00,54.12],[-6.50,54.05],[-6.05,54.05],[-5.75,54.25],
+      [-5.45,54.50],[-5.65,54.85],[-6.05,55.20],[-6.65,55.25],[-7.35,55.18],[-7.95,54.90],[-8.10,54.52]
+    ];
+    const IRE_COAST = [
+      [-8.10,54.52],[-7.95,54.90],[-7.35,55.18],[-7.65,55.35],[-8.45,55.15],[-8.80,54.65],
+      [-9.45,54.15],[-9.50,52.50],[-9.50,51.45],[-8.45,51.70],[-7.45,52.05],[-6.35,52.20],
+      [-6.05,52.85],[-6.15,53.35],[-6.35,53.95],[-6.05,54.05],[-6.50,54.05],[-7.00,54.12],
+      [-7.70,54.15],[-8.10,54.52]
+    ];
+
+    const AIRSPACES = [
+      { id: 'EG P101', name: 'Central London NFZ (Demo)', type: 'prohibited', floorFt: 0, ceilFt: 2500, center: [-0.12, 51.505], radiusNM: 7.5 },
+      { id: 'EG D133', name: 'Salisbury Plain (Demo)', type: 'restricted', floorFt: 0, ceilFt: 12000, center: [-1.85, 51.23], radiusNM: 14 },
+      { id: 'EG R313', name: 'Sellafield NFZ (Demo)', type: 'prohibited', floorFt: 0, ceilFt: 3000, center: [-3.49, 54.42], radiusNM: 6.5 },
+      { id: 'EG D201', name: 'Aberporth Danger (Demo)', type: 'restricted', floorFt: 0, ceilFt: 18000, center: [-4.56, 52.14], radiusNM: 13 },
+      { id: 'EG D323', name: 'Spadeadam Danger (Demo)', type: 'restricted', floorFt: 0, ceilFt: 15000, center: [-2.61, 55.04], radiusNM: 12 },
+      { id: 'MAN TMA', name: 'Manchester TMA (Demo)', type: 'controlled', floorFt: 0, ceilFt: 10500, center: [-2.275, 53.35], radiusNM: 15 },
+      { id: 'BHX CTR', name: 'Birmingham CTR (Demo)', type: 'controlled', floorFt: 0, ceilFt: 6500, center: [-1.748, 52.45], radiusNM: 10 },
+      { id: 'EDI CTR', name: 'Edinburgh CTR (Demo)', type: 'controlled', floorFt: 0, ceilFt: 6000, center: [-3.372, 55.95], radiusNM: 10 }
+    ];
+
+    const AIRFIELDS = [
+      { icao: 'EGLM', name: 'White Waltham (Base)', lon: -0.774, lat: 51.501 },
+      { icao: 'EGTF', name: 'Fairoaks', lon: -0.559, lat: 51.348 },
+      { icao: 'EGLK', name: 'Blackbushe', lon: -0.847, lat: 51.324 },
+      { icao: 'EGTR', name: 'Elstree', lon: -0.326, lat: 51.656 },
+      { icao: 'EGLD', name: 'Denham', lon: -0.513, lat: 51.588 },
+      { icao: 'EGWU', name: 'Northolt', lon: -0.418, lat: 51.553 },
+      { icao: 'EGTK', name: 'Oxford (Kidlington)', lon: -1.320, lat: 51.837 },
+      { icao: 'EGTO', name: 'Rochester', lon: 0.503, lat: 51.352 },
+      { icao: 'EGMD', name: 'Lydd', lon: 0.939, lat: 50.956 },
+      { icao: 'EGKA', name: 'Shoreham', lon: -0.297, lat: 50.836 },
+      { icao: 'EGSU', name: 'Duxford', lon: 0.132, lat: 52.091 },
+      { icao: 'EGBW', name: 'Wellesbourne', lon: -1.614, lat: 52.192 },
+      { icao: 'EGNH', name: 'Blackpool', lon: -3.028, lat: 53.772 },
+      { icao: 'EGCB', name: 'Barton (Manchester)', lon: -2.390, lat: 53.472 },
+      { icao: 'EGLL', name: 'Heathrow', lon: -0.454, lat: 51.470 },
+      { icao: 'EGKB', name: 'Biggin Hill', lon: 0.032, lat: 51.331 },
+      { icao: 'EGTB', name: 'Wycombe', lon: -0.808, lat: 51.612 },
+      { icao: 'EGBJ', name: 'Gloucester', lon: -2.167, lat: 51.894 },
+      { icao: 'EGGD', name: 'Bristol', lon: -2.719, lat: 51.383 },
+      { icao: 'EGBB', name: 'Birmingham', lon: -1.748, lat: 52.454 },
+      { icao: 'EGCC', name: 'Manchester', lon: -2.275, lat: 53.354 },
+      { icao: 'EGNM', name: 'Leeds', lon: -1.661, lat: 53.866 },
+      { icao: 'EGNT', name: 'Newcastle', lon: -1.692, lat: 55.037 },
+      { icao: 'EGPH', name: 'Edinburgh', lon: -3.372, lat: 55.950 },
+      { icao: 'EGPF', name: 'Glasgow', lon: -4.433, lat: 55.872 },
+      { icao: 'EGPD', name: 'Aberdeen', lon: -2.198, lat: 57.202 },
+      { icao: 'EGAA', name: 'Belfast', lon: -6.216, lat: 54.657 },
+      { icao: 'EGSH', name: 'Norwich', lon: 1.283, lat: 52.676 },
+      { icao: 'EGHQ', name: 'Newquay', lon: -4.995, lat: 50.441 },
+      { icao: 'EGPE', name: 'Inverness', lon: -4.048, lat: 57.542 }
+    ];
+
+    // =========================================================================
+    // 3. GEODESIC & AUTO-AVOID ROUTING
+    // =========================================================================
+    const toRad = d => d * Math.PI / 180;
+    const toDeg = r => r * 180 / Math.PI;
+    const R_NM = 3440.065;
+
+    function distNM(a, b) {
+      const dLat = toRad(b[1] - a[1]), dLon = toRad(b[0] - a[0]);
+      const h = Math.sin(dLat/2)**2 + Math.cos(toRad(a[1]))*Math.cos(toRad(b[1]))*Math.sin(dLon/2)**2;
+      return 2 * R_NM * Math.asin(Math.sqrt(Math.min(1, h)));
+    }
+    function bearingDeg(a, b) {
+      const y = Math.sin(toRad(b[0]-a[0])) * Math.cos(toRad(b[1]));
+      const x = Math.cos(toRad(a[1]))*Math.sin(toRad(b[1])) - Math.sin(toRad(a[1]))*Math.cos(toRad(b[1]))*Math.cos(toRad(b[0]-a[0]));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+    function destination(start, brgDeg, dNM) {
+      const brg = toRad(brgDeg), d = dNM / R_NM;
+      const lat1 = toRad(start[1]), lon1 = toRad(start[0]);
+      const lat2 = Math.asin(Math.sin(lat1)*Math.cos(d) + Math.cos(lat1)*Math.sin(d)*Math.cos(brg));
+      const lon2 = lon1 + Math.atan2(Math.sin(brg)*Math.sin(d)*Math.cos(lat1), Math.cos(d) - Math.sin(lat1)*Math.sin(lat2));
+      return [toDeg(lon2), toDeg(lat2)];
+    }
+    function pointToSegmentDistNM(c, a, b) {
+      const cosLat = Math.cos(toRad(c[1]));
+      const xy = p => [p[0]*60*cosLat, p[1]*60];
+      const [px,py] = xy(c), [ax,ay] = xy(a), [bx,by] = xy(b);
+      const dx = bx-ax, dy = by-ay, lenSq = dx*dx + dy*dy;
+      if (lenSq === 0) return Math.hypot(px-ax, py-ay);
+      const t = Math.max(0, Math.min(1, ((px-ax)*dx + (py-ay)*dy) / lenSq));
+      return Math.hypot(px-(ax+t*dx), py-(ay+t*dy));
+    }
+    function legConflicts(a, b, altFt) {
+      return AIRSPACES.filter(z => z.type !== 'controlled' && altFt >= z.floorFt && altFt <= z.ceilFt && pointToSegmentDistNM(z.center, a, b) < z.radiusNM);
+    }
+    function buildActiveRoute(userPts, altFt, autoAvoid) {
+      const pts = userPts.map(p => ({ coord: p, auto: false }));
+      if (!autoAvoid || pts.length < 2) return pts;
+      let out = [...pts];
+      for (let pass = 0; pass < 4; pass++) {
+        let changed = false;
+        const next = [out[0]];
+        for (let i = 0; i < out.length - 1; i++) {
+          const a = out[i].coord, b = out[i+1].coord;
+          const hits = legConflicts(a, b, altFt);
+          if (hits.length > 0) {
+            const z = hits[0], brgAB = bearingDeg(a, b);
+            const left = destination(z.center, (brgAB - 90 + 360) % 360, z.radiusNM + 2.5);
+            const right = destination(z.center, (brgAB + 90) % 360, z.radiusNM + 2.5);
+            const detour = (distNM(a, left)+distNM(left, b)) <= (distNM(a, right)+distNM(right, b)) ? left : right;
+            next.push({ coord: detour, auto: true, avoided: z.id });
+            changed = true;
+          }
+          next.push(out[i+1]);
+        }
+        out = next;
+        if (!changed) break;
+      }
+      return out;
+    }
+
+    // =========================================================================
+    // 4. WEB MERCATOR CANVAS MAP ENGINE WITH MULTI-PROVIDER BACKGROUND TILES
+    // =========================================================================
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    const view = { lon: -2.2, lat: 53.6, zoom: 5.8 };
+    const tileCache = new Map();
+    let tilesLoadedCount = 0;
+    let tilesFailedCount = 0;
+
+    function lonToWorldX(lon, z) { return ((lon + 180) / 360) * 256 * Math.pow(2, z); }
+    function latToWorldY(lat, z) {
+      const s = Math.sin(toRad(Math.max(-85, Math.min(85, lat))));
+      return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * Math.pow(2, z);
+    }
+    function worldXToLon(x, z) { return (x / (256 * Math.pow(2, z))) * 360 - 180; }
+    function worldYToLat(y, z) {
+      const n = Math.PI - (2 * Math.PI * y) / (256 * Math.pow(2, z));
+      return toDeg(Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))));
+    }
+    function llToScreen(lon, lat) {
+      const cx = lonToWorldX(view.lon, view.zoom), cy = latToWorldY(view.lat, view.zoom);
+      return [lonToWorldX(lon, view.zoom) - cx + canvas.clientWidth / 2,
+              latToWorldY(lat, view.zoom) - cy + canvas.clientHeight / 2];
+    }
+    function screenToLL(sx, sy) {
+      const cx = lonToWorldX(view.lon, view.zoom), cy = latToWorldY(view.lat, view.zoom);
+      return [worldXToLon(cx + sx - canvas.clientWidth / 2, view.zoom),
+              worldYToLat(cy + sy - canvas.clientHeight / 2, view.zoom)];
+    }
+
+    function drawPoly(coords, fill, stroke, lw = 1.4) {
+      if (coords.length < 3) return;
+      ctx.beginPath();
+      coords.forEach(([lon, lat], i) => {
+        const [x, y] = llToScreen(lon, lat);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    }
+
+    function drawBackgroundTiles(providerKey) {
+      const provider = TILE_PROVIDERS[providerKey];
+      if (!provider || !provider.url) return 0;
+
+      const z = Math.max(4, Math.min(12, Math.round(view.zoom)));
+      const scale = Math.pow(2, view.zoom - z);
+      const tileSize = 256 * scale;
+      const [minLon, maxLat] = screenToLL(0, 0);
+      const [maxLon, minLat] = screenToLL(canvas.clientWidth, canvas.clientHeight);
+      const n = Math.pow(2, z);
+      const x0 = Math.max(0, Math.floor((minLon + 180) / 360 * n));
+      const x1 = Math.min(n - 1, Math.floor((maxLon + 180) / 360 * n));
+      const y0 = Math.max(0, Math.floor((1 - Math.log(Math.tan(toRad(maxLat)) + 1/Math.cos(toRad(maxLat))) / Math.PI) / 2 * n));
+      const y1 = Math.min(n - 1, Math.floor((1 - Math.log(Math.tan(toRad(minLat)) + 1/Math.cos(toRad(minLat))) / Math.PI) / 2 * n));
+
+      let drawn = 0;
+      for (let tx = x0; tx <= x1; tx++) {
+        for (let ty = y0; ty <= y1; ty++) {
+          const key = `${providerKey}/${z}/${tx}/${ty}`;
+          const tLon = tx / n * 360 - 180;
+          const tLat = toDeg(Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))));
+          const [sx, sy] = llToScreen(tLon, tLat);
+          let img = tileCache.get(key);
+          if (!img) {
+            img = new Image();
+            img.onload = () => {
+              tilesLoadedCount++;
+              document.getElementById('tileStatus').textContent = `${provider.name} active (${tilesLoadedCount} tiles loaded).`;
+              drawAll();
+            };
+            img.onerror = () => {
+              tilesFailedCount++;
+              if (tilesLoadedCount === 0 && tilesFailedCount >= 3) {
+                document.getElementById('tileStatus').textContent = `Tiles unavailable offline/blocked — showing built-in UK outline.`;
+              }
+            };
+            img.src = provider.url(z, tx, ty);
+            tileCache.set(key, img);
+          } else if (img.complete && img.naturalWidth > 0) {
+            ctx.drawImage(img, sx, sy, tileSize + 0.6, tileSize + 0.6);
+            drawn++;
+          }
+        }
+      }
+      return drawn;
+    }
+
+    let userWaypoints = [[-0.774, 51.501], [-3.372, 55.950]];
+    let activeRoute = [];
+    let routeSegColors = [];
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.parentElement.clientWidth;
+      const h = canvas.parentElement.clientHeight;
+      canvas.width = Math.max(1, Math.floor(w * dpr));
+      canvas.height = Math.max(1, Math.floor(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawAll();
+    }
+
+    function drawAll() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (w < 10 || h < 10) return;
+
+      const providerKey = document.getElementById('tileSource').value;
+      ctx.fillStyle = providerKey === 'carto_light' ? '#d8e3ee' : '#091525';
+      ctx.fillRect(0, 0, w, h);
+
+      const drawnTiles = drawBackgroundTiles(providerKey);
+
+      // Subtle UK outline overlay on top of tiles, or solid fill when offline
+      const showSolid = (providerKey === 'offline' || drawnTiles === 0);
+      const fillAlpha = showSolid ? 0.96 : 0.0;
+      const strokeColor = providerKey === 'carto_light' ? '#334155' : (showSolid ? '#5a8ab5' : 'rgba(90,138,181,0.55)');
+      drawPoly(IRE_COAST, `rgba(22,35,51,${fillAlpha})`, strokeColor, showSolid ? 1.2 : 0.9);
+      drawPoly(NI_COAST,  `rgba(29,46,66,${fillAlpha})`, strokeColor, showSolid ? 1.4 : 1.0);
+      drawPoly(GB_COAST,  `rgba(29,46,66,${fillAlpha})`, strokeColor, showSolid ? 1.6 : 1.1);
+
+      // Lat/Lon grid
+      if (document.getElementById('showGrid').checked) {
+        ctx.strokeStyle = providerKey === 'carto_light' ? 'rgba(30,41,59,0.16)' : 'rgba(100,140,180,0.18)';
+        ctx.lineWidth = 1;
+        ctx.fillStyle = providerKey === 'carto_light' ? 'rgba(30,41,59,0.7)' : 'rgba(148,180,214,0.7)';
+        ctx.font = '10px system-ui, sans-serif';
+        for (let lat = 49; lat <= 61; lat++) {
+          const [, y] = llToScreen(-2, lat);
+          if (y < -20 || y > h + 20) continue;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+          ctx.fillText(`${lat}°N`, 8, y - 4);
+        }
+        for (let lon = -10; lon <= 4; lon++) {
+          const [x] = llToScreen(lon, 54);
+          if (x < -20 || x > w + 20) continue;
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+          const lbl = lon < 0 ? `${Math.abs(lon)}°W` : (lon > 0 ? `${lon}°E` : '0°');
+          ctx.fillText(lbl, x + 4, h - 8);
+        }
+      }
+
+      // Airspaces
+      const showLabels = document.getElementById('showLabels').checked;
+      AIRSPACES.forEach(z => {
+        const ring = [];
+        for (let i = 0; i <= 40; i++) ring.push(destination(z.center, (i/40)*360, z.radiusNM));
+        const fill = z.type === 'prohibited' ? 'rgba(239,68,68,0.22)' : z.type === 'restricted' ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.12)';
+        const stroke = z.type === 'prohibited' ? '#ef4444' : z.type === 'restricted' ? '#f59e0b' : '#38bdf8';
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        drawPoly(ring, fill, stroke, 1.8);
+        ctx.restore();
+        if (showLabels) {
+          const [cx, cy] = llToScreen(z.center[0], z.center[1]);
+          ctx.fillStyle = stroke;
+          ctx.font = 'bold 9.5px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(z.id, cx, cy + 3);
+          ctx.textAlign = 'left';
+        }
+      });
+
+      // UK Airfields
+      if (document.getElementById('showAirfields').checked) {
+        ctx.font = 'bold 10px system-ui, sans-serif';
+        AIRFIELDS.forEach(af => {
+          const [x, y] = llToScreen(af.lon, af.lat);
+          if (x < -40 || x > w + 40 || y < -20 || y > h + 20) return;
+          ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#38bdf8'; ctx.fill();
+          ctx.strokeStyle = '#070d16'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.fillStyle = providerKey === 'carto_light' ? '#0f172a' : '#e2e8f0';
+          ctx.fillText(af.icao, x + 7, y + 3.5);
+        });
+      }
+
+      // Route legs
+      for (let i = 0; i < activeRoute.length - 1; i++) {
+        const [x1, y1] = llToScreen(activeRoute[i].coord[0], activeRoute[i].coord[1]);
+        const [x2, y2] = llToScreen(activeRoute[i+1].coord[0], activeRoute[i+1].coord[1]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+        ctx.strokeStyle = routeSegColors[i] || '#22c55e';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+
+      // Auto-detour pins ('A')
+      activeRoute.filter(p => p.auto).forEach(p => {
+        const [x, y] = llToScreen(p.coord[0], p.coord[1]);
+        ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2);
+        ctx.fillStyle = '#9333ea'; ctx.fill();
+        ctx.strokeStyle = '#f3e8ff'; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.fillText('A', x, y + 3.5); ctx.textAlign = 'left';
+      });
+
+      // Off-path intercept line & Live GPS marker
+      if (currentPos) {
+        const [gx, gy] = llToScreen(currentPos.lon, currentPos.lat);
+        if (offPathInfo && offPathInfo.point) {
+          const [ix, iy] = llToScreen(offPathInfo.point[0], offPathInfo.point[1]);
+          ctx.save();
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(ix, iy);
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 3.5; ctx.stroke();
+          ctx.restore();
+          ctx.beginPath(); ctx.arc(ix, iy, 6, 0, Math.PI * 2);
+          ctx.fillStyle = '#ef4444'; ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+        }
+        // Accuracy halo
+        ctx.beginPath(); ctx.arc(gx, gy, 16, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(14,165,233,0.22)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(56,189,248,0.65)'; ctx.lineWidth = 1.5; ctx.stroke();
+        // GPS dot
+        ctx.beginPath(); ctx.arc(gx, gy, 7, 0, Math.PI * 2);
+        ctx.fillStyle = offPathInfo ? '#ef4444' : '#0ea5e9'; ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+      }
+
+      // User waypoint pins (1, 2, 3...) + optional timing tag
+      const showTimingMap = document.getElementById('showTiming') ? document.getElementById('showTiming').checked : true;
+      const timeModeMap = document.getElementById('timeDisplayMode') ? document.getElementById('timeDisplayMode').value : 'eta';
+      userWaypoints.forEach((pt, i) => {
+        const [x, y] = llToScreen(pt[0], pt[1]);
+        ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2);
+        ctx.fillStyle = '#2563eb'; ctx.fill();
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 10.5px system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.fillText(String(i + 1), x, y + 3.5); ctx.textAlign = 'left';
+
+        const timingArr = window._waypointTimings || [];
+        const t = timingArr[i];
+        if (showTimingMap && t) {
+          const label = timeModeMap === 'eta' ? `ETA ${t.eta}` : `+${t.elapsed}`;
+          ctx.font = 'bold 9.5px system-ui, sans-serif';
+          const tw = ctx.measureText(label).width + 8;
+          ctx.fillStyle = 'rgba(11,18,28,0.88)';
+          ctx.fillRect(x + 14, y - 9, tw, 17);
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1;
+          ctx.strokeRect(x + 14, y - 9, tw, 17);
+          ctx.fillStyle = '#e0f2fe';
+          ctx.fillText(label, x + 18, y + 3);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 5. FLIGHT PLAN, W&B & FUEL COMPUTATION
+    // =========================================================================
+    function loadPreset(key) {
+      const p = AIRCRAFT_PRESETS[key];
+      document.getElementById('tas').value = p.tas;
+      document.getElementById('ceil').value = p.ceil;
+      document.getElementById('burn').value = p.burn;
+      document.getElementById('maxFuel').value = p.maxFuel;
+      document.getElementById('emptyWt').value = p.emptyWt;
+      document.getElementById('mtow').value = p.mtow;
+      document.getElementById('fuelLoad').value = p.defaultFuel;
+      computeAndDraw();
+    }
+
+    function computeAndDraw() {
+      const altFt = Number(document.getElementById('alt').value) || 0;
+      const autoAvoid = document.getElementById('autoAvoid').checked;
+      activeRoute = buildActiveRoute(userWaypoints, altFt, autoAvoid);
+
+      const preset = AIRCRAFT_PRESETS[document.getElementById('craft').value];
+      const tas = Number(document.getElementById('tas').value) || 100;
+      const ceil = Number(document.getElementById('ceil').value) || 10000;
+      const burn = Number(document.getElementById('burn').value) || 20;
+      const maxFuel = Number(document.getElementById('maxFuel').value) || 100;
+      const emptyWt = Number(document.getElementById('emptyWt').value) || 400;
+      const mtow = Number(document.getElementById('mtow').value) || 800;
+      const crewWt = Number(document.getElementById('crewWt').value) || 0;
+      const paxWt = Number(document.getElementById('paxWt').value) || 0;
+      const bagWt = Number(document.getElementById('bagWt').value) || 0;
+      const fuelLoad = Math.min(maxFuel, Math.max(0, Number(document.getElementById('fuelLoad').value) || 0));
+      const wind = Number(document.getElementById('wind').value) || 0;
+      const reserveMin = Number(document.getElementById('reserveMin').value) || 30;
+
+      const fuelWtKg = fuelLoad * FUEL_KG_PER_L;
+      const towKg = emptyWt + crewWt + paxWt + bagWt + fuelWtKg;
+      const overMtow = towKg > mtow;
+      const wbPct = Math.min(100, (towKg / mtow) * 100);
+
+      // Weight-adjusted fuel consumption rate (planning model: scales up slightly above 75% MTOW)
+      const loadRatio = Math.max(0.5, Math.min(1.25, towKg / mtow));
+      const wtFactor = 0.88 + 0.24 * loadRatio; // ~1.00x at 50% load, ~1.12x at 100% MTOW
+      const effBurn = burn * wtFactor;
+
+      document.getElementById('wbText').textContent =
+        `W&B: ${towKg.toFixed(0)} / ${mtow.toFixed(0)} kg (Pax ${paxWt} kg · Fuel ${fuelWtKg.toFixed(0)} kg) · CG ${preset.cgEst} (${preset.cgMin}–${preset.cgMax})`;
+      document.getElementById('burnAdjText').textContent =
+        `Effective Fuel Burn: ${effBurn.toFixed(1)} L/hr (base ${burn.toFixed(1)} L/hr × ${wtFactor.toFixed(2)} weight factor)`;
+      const wbBar = document.getElementById('wbBar');
+      wbBar.style.width = `${wbPct}%`;
+      wbBar.style.background = overMtow ? 'var(--bad)' : (wbPct > 90 ? 'var(--warn)' : 'var(--ok)');
+
+      const gs = Math.max(30, tas - wind);
+      const reserveL = (reserveMin / 60) * effBurn;
+      const maxRangeNM = Math.max(0, ((fuelLoad - reserveL) / effBurn) * gs);
+      document.getElementById('rangeText').textContent =
+        `Max Range (${reserveMin} min res): ${maxRangeNM.toFixed(0)} NM @ ${gs} kt GS`;
+
+      routeSegColors = [];
+      const tbody = document.getElementById('logBody');
+      tbody.innerHTML = '';
+      let totalNM = 0, anyNfz = false, anyCtrl = false;
+      let fuelRem = fuelLoad;
+      let firstRefuelLeg = -1;
+      const autoCount = activeRoute.filter(p => p.auto).length;
+
+      for (let i = 0; i < activeRoute.length - 1; i++) {
+        const a = activeRoute[i].coord, b = activeRoute[i+1].coord;
+        const nm = distNM(a, b), trk = Math.round(bearingDeg(a, b));
+        const mins = (nm / gs) * 60, legFuel = (mins / 60) * effBurn;
+        totalNM += nm;
+        fuelRem -= legFuel;
+        const hits = legConflicts(a, b, altFt);
+        const ctrl = AIRSPACES.filter(z => z.type === 'controlled' && altFt <= z.ceilFt && pointToSegmentDistNM(z.center, a, b) < z.radiusNM);
+
+        let color = '#22c55e', status = 'OK';
+        if (fuelRem < reserveL) {
+          color = '#ef4444';
+          status = 'REFUEL';
+          if (firstRefuelLeg === -1) firstRefuelLeg = i + 1;
+        }
+        if (altFt > ceil || overMtow) { color = '#ef4444'; status = 'LIMIT'; }
+        if (hits.length > 0) { color = '#ef4444'; status = hits[0].id; anyNfz = true; }
+        else if (status === 'OK' && (activeRoute[i].auto || activeRoute[i+1].auto)) { color = '#a855f7'; status = 'DETOUR'; }
+        else if (status === 'OK' && ctrl.length > 0) { color = '#f59e0b'; status = ctrl[0].id; anyCtrl = true; }
+
+        routeSegColors.push(color);
+        const remTxt = fuelRem >= 0 ? `${fuelRem.toFixed(1)} L` : `-${Math.abs(fuelRem).toFixed(1)} L`;
+        tbody.insertAdjacentHTML('beforeend',
+          `<tr><td>${i+1}→${i+2}</td><td>${nm.toFixed(1)}</td><td>${String(trk).padStart(3,'0')}°</td><td>${Math.round(mins)}m</td><td>${legFuel.toFixed(1)} L<br><span style="color:var(--muted);font-size:9.5px;">rem ${remTxt}</span></td><td style="color:${color};font-weight:700;">${status}</td></tr>`
+        );
+      }
+
+      const hours = totalNM / gs;
+      const reqFuel = hours * effBurn + reserveL;
+      const needsRefuel = reqFuel > fuelLoad;
+
+      // Store per-waypoint timing for map & PLOG
+      const showTiming = document.getElementById('showTiming') ? document.getElementById('showTiming').checked : true;
+      const timeMode = document.getElementById('timeDisplayMode') ? document.getElementById('timeDisplayMode').value : 'eta';
+      window._waypointTimings = [];
+      let cumMins = 0;
+      for (let i = 0; i < activeRoute.length; i++) {
+        const startStr = (typeof stopStartTimes !== 'undefined' && stopStartTimes[i]) ? stopStartTimes[i] : '09:00';
+        const [sh, sm] = startStr.split(':').map(Number);
+        const baseMin = (Number.isFinite(sh) ? sh : 9) * 60 + (Number.isFinite(sm) ? sm : 0);
+        if (i === 0) {
+          cumMins = 0;
+        } else {
+          const legNM = distNM(activeRoute[i-1].coord, activeRoute[i].coord);
+          cumMins += (legNM / gs) * 60;
+        }
+        const etaTotalMin = Math.round(baseMin + cumMins) % (24 * 60);
+        const etaH = String(Math.floor(etaTotalMin / 60)).padStart(2, '0');
+        const etaM = String(etaTotalMin % 60).padStart(2, '0');
+        const durH = Math.floor(cumMins / 60);
+        const durM = Math.round(cumMins % 60);
+        window._waypointTimings.push({
+          eta: `${etaH}:${etaM}`,
+          elapsed: `${durH}h ${String(durM).padStart(2, '0')}m`,
+          legMins: i === 0 ? 0 : Math.round((distNM(activeRoute[i-1].coord, activeRoute[i].coord) / gs) * 60)
+        });
+      }
+
+      // Refresh PLOG rows with timing mode
+      const rows = tbody.querySelectorAll('tr');
+      rows.forEach((tr, idx) => {
+        const t = window._waypointTimings[idx + 1];
+        if (!t) return;
+        const cell = tr.children[3];
+        if (!showTiming) {
+          cell.textContent = `${t.legMins}m`;
+        } else if (timeMode === 'eta') {
+          cell.innerHTML = `${t.legMins}m<br><span style="color:var(--accent);font-size:9.5px;">ETA ${t.eta}</span>`;
+        } else {
+          cell.innerHTML = `${t.legMins}m<br><span style="color:var(--accent);font-size:9.5px;">+${t.elapsed}</span>`;
+        }
+      });
+
+      const totalH = Math.floor(hours);
+      const totalM = Math.round((hours - totalH) * 60);
+      document.getElementById('mDist').textContent = `${totalNM.toFixed(1)} NM`;
+      document.getElementById('mEte').textContent = `${totalH}h ${String(totalM).padStart(2, '0')}m`;
+      document.getElementById('mFuel').textContent = `${reqFuel.toFixed(1)} L`;
+
+      const reasons = [];
+      if (overMtow) reasons.push(`Over MTOW (${towKg.toFixed(0)} > ${mtow} kg)`);
+      if (altFt > ceil) reasons.push(`Alt ${altFt} ft > ceiling (${ceil} ft)`);
+      if (anyNfz) reasons.push('Enters NFZ / Restricted zone');
+      if (needsRefuel) reasons.push(`REFUEL REQUIRED on Leg ${firstRefuelLeg > 0 ? firstRefuelLeg : '?'} (${reqFuel.toFixed(1)} L needed incl. ${reserveMin}m res > ${fuelLoad} L on board)`);
+      if (autoCount > 0) reasons.push(`Auto-added ${autoCount} detour waypoint(s)`);
+      if (anyCtrl) reasons.push('Crosses controlled TMA/CTR');
+
+      const box = document.getElementById('statusBox');
+      box.className = 'alert ' + ((overMtow || altFt > ceil || anyNfz || needsRefuel) ? 'bad' : (anyCtrl || autoCount > 0) ? 'warn' : 'ok');
+      box.textContent = reasons.length ? reasons.join(' · ') : `CLEAR · GS ${gs} kt · Reserve ${reserveL.toFixed(1)} L`;
+
+      drawAll();
+    }
+
+    // =========================================================================
+    // 6. MOUSE + TOUCH (TAP, DRAG PIN, PAN, PINCH-TO-ZOOM)
+    // =========================================================================
+    let dragMode = null, dragWptIdx = -1, lastX = 0, lastY = 0, moved = false;
+    let pinchStartDist = 0, pinchStartZoom = 5.8;
+
+    function hitTestPin(sx, sy, radius = 16) {
+      for (let i = userWaypoints.length - 1; i >= 0; i--) {
+        const [px, py] = llToScreen(userWaypoints[i][0], userWaypoints[i][1]);
+        if (Math.hypot(sx - px, sy - py) <= radius) return i;
+      }
+      return -1;
+    }
+
+    function addPointAtScreen(sx, sy) {
+      let snapped = null;
+      if (document.getElementById('showAirfields').checked) {
+        for (const af of AIRFIELDS) {
+          const [ax, ay] = llToScreen(af.lon, af.lat);
+          if (Math.hypot(sx - ax, sy - ay) <= 14) { snapped = [af.lon, af.lat]; break; }
+        }
+      }
+      userWaypoints.push(snapped || screenToLL(sx, sy));
+      computeAndDraw();
+    }
+
+    // Mouse
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+      const hit = hitTestPin(sx, sy, 14);
+      moved = false; lastX = sx; lastY = sy;
+      if (hit >= 0) { dragMode = 'pin'; dragWptIdx = hit; } else { dragMode = 'pan'; }
+    });
+    window.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+      const [lon, lat] = screenToLL(sx, sy);
+      if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+        document.getElementById('cursorPos').textContent =
+          `${Math.abs(lat).toFixed(3)}°${lat>=0?'N':'S'}, ${Math.abs(lon).toFixed(3)}°${lon>=0?'E':'W'}`;
+      }
+      if (!dragMode) return;
+      const dx = sx - lastX, dy = sy - lastY;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      lastX = sx; lastY = sy;
+      if (dragMode === 'pin' && dragWptIdx >= 0) {
+        userWaypoints[dragWptIdx] = [lon, lat];
+        computeAndDraw();
+      } else if (dragMode === 'pan') {
+        view.lon = worldXToLon(lonToWorldX(view.lon, view.zoom) - dx, view.zoom);
+        view.lat = worldYToLat(latToWorldY(view.lat, view.zoom) - dy, view.zoom);
+        drawAll();
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (dragMode === 'pan' && !moved) {
+        const rect = canvas.getBoundingClientRect();
+        addPointAtScreen(e.clientX - rect.left, e.clientY - rect.top);
+      }
+      dragMode = null; dragWptIdx = -1;
+    });
+
+    // Touch
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        dragMode = 'pinch';
+        pinchStartDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        pinchStartZoom = view.zoom;
+        return;
+      }
+      if (e.touches.length === 1) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.touches[0].clientX - rect.left, sy = e.touches[0].clientY - rect.top;
+        const hit = hitTestPin(sx, sy, 22);
+        moved = false; lastX = sx; lastY = sy;
+        if (hit >= 0) { dragMode = 'pin'; dragWptIdx = hit; } else { dragMode = 'pan'; }
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (dragMode === 'pinch' && e.touches.length === 2) {
+        const d = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (pinchStartDist > 0) {
+          view.zoom = Math.max(4, Math.min(12, pinchStartZoom + Math.log2(d / pinchStartDist)));
+          drawAll();
+        }
+        return;
+      }
+      if (e.touches.length !== 1 || !dragMode) return;
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.touches[0].clientX - rect.left, sy = e.touches[0].clientY - rect.top;
+      const dx = sx - lastX, dy = sy - lastY;
+      if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+      lastX = sx; lastY = sy;
+      if (dragMode === 'pin' && dragWptIdx >= 0) {
+        userWaypoints[dragWptIdx] = screenToLL(sx, sy);
+        computeAndDraw();
+      } else if (dragMode === 'pan') {
+        view.lon = worldXToLon(lonToWorldX(view.lon, view.zoom) - dx, view.zoom);
+        view.lat = worldYToLat(latToWorldY(view.lat, view.zoom) - dy, view.zoom);
+        drawAll();
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', (e) => {
+      if (dragMode === 'pan' && !moved && e.changedTouches.length === 1) {
+        const rect = canvas.getBoundingClientRect();
+        addPointAtScreen(e.changedTouches[0].clientX - rect.left, e.changedTouches[0].clientY - rect.top);
+      }
+      if (e.touches.length === 0) { dragMode = null; dragWptIdx = -1; }
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const hit = hitTestPin(e.clientX - rect.left, e.clientY - rect.top, 18);
+      if (hit >= 0) { userWaypoints.splice(hit, 1); computeAndDraw(); }
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      view.zoom = Math.max(4, Math.min(12, view.zoom + (e.deltaY < 0 ? 0.5 : -0.5)));
+      drawAll();
+    }, { passive: false });
+
+    document.getElementById('zoomIn').addEventListener('click', () => { view.zoom = Math.min(12, view.zoom + 0.7); drawAll(); });
+    document.getElementById('zoomOut').addEventListener('click', () => { view.zoom = Math.max(4, view.zoom - 0.7); drawAll(); });
+    document.getElementById('resetView').addEventListener('click', () => { view.lon = -2.2; view.lat = 53.6; view.zoom = 5.8; drawAll(); });
+
+    // Mobile bottom sheet toggle
+    const sheetBtn = document.getElementById('sheetToggle');
+    sheetBtn.addEventListener('click', () => {
+      const open = document.body.classList.toggle('sheet-open');
+      sheetBtn.textContent = open ? '✕ Hide Panel' : '☰ Plan & Stats';
+    });
+
+    // Wire UI
+    document.getElementById('tileSource').addEventListener('change', (e) => {
+      tilesLoadedCount = 0; tilesFailedCount = 0;
+      const p = TILE_PROVIDERS[e.target.value];
+      document.getElementById('tileStatus').textContent = p.url
+        ? `Loading ${p.name} background tiles…`
+        : 'Offline UK outline active (zero data used).';
+      drawAll();
+    });
+    document.getElementById('craft').addEventListener('change', e => loadPreset(e.target.value));
+    ['autoAvoid','showAirfields','showGrid','showLabels'].forEach(id =>
+      document.getElementById(id).addEventListener('change', computeAndDraw)
+    );
+    ['tas','ceil','burn','maxFuel','emptyWt','mtow','crewWt','paxWt','bagWt','fuelLoad','alt','wind','reserveMin']
+      .forEach(id => document.getElementById(id).addEventListener('input', computeAndDraw));
+    document.getElementById('addCoordBtn').addEventListener('click', () => {
+      const parts = document.getElementById('coordInput').value.split(',').map(Number);
+      if (parts.length === 2 && parts.every(Number.isFinite)) { userWaypoints.push([parts[1], parts[0]]); computeAndDraw(); }
+    });
+    document.getElementById('demoBtn').addEventListener('click', () => {
+      userWaypoints = [[-0.454, 51.470], [-3.372, 55.950]];
+      view.lon = -2.0; view.lat = 53.7; view.zoom = 5.8;
+      computeAndDraw();
+    });
+    document.getElementById('shortDemoBtn').addEventListener('click', () => {
+      userWaypoints = [[0.032, 51.331], [-2.167, 51.894]];
+      view.lon = -1.1; view.lat = 51.55; view.zoom = 7.4;
+      computeAndDraw();
+    });
+    document.getElementById('clearBtn').addEventListener('click', () => { userWaypoints = []; computeAndDraw(); });
+
+    
+    // =========================================================================
+    // 7. ROUTE NAVIGATION TABS & MULTI-LEG AIRFIELD BUILDER
+    // =========================================================================
+    const tabAirfields = document.getElementById('tabAirfields');
+    const tabCoords = document.getElementById('tabCoords');
+    const paneAirfields = document.getElementById('paneAirfields');
+    const paneCoords = document.getElementById('paneCoords');
+
+    function setNavTab(mode) {
+      const isAf = mode === 'airfields';
+      tabAirfields.classList.toggle('active', isAf);
+      tabCoords.classList.toggle('active', !isAf);
+      paneAirfields.classList.toggle('active', isAf);
+      paneCoords.classList.toggle('active', !isAf);
+    }
+    tabAirfields.addEventListener('click', () => setNavTab('airfields'));
+    tabCoords.addEventListener('click', () => setNavTab('coords'));
+
+    // Ordered list of airfield ICAOs for From -> Stop -> ... -> To -> Return
+    let selectedStops = ['EGLM', 'EGPH'];
+    let stopStartTimes = ['09:00', '09:00'];
+
+    function findAirfield(icao) {
+      return AIRFIELDS.find(a => a.icao === icao);
+    }
+
+    function applyAirfieldStops() {
+      const pts = selectedStops
+        .map(findAirfield)
+        .filter(Boolean)
+        .map(a => [a.lon, a.lat]);
+      userWaypoints = pts;
+      if (pts.length > 0) {
+        const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
+        view.lon = (Math.min(...lons) + Math.max(...lons)) / 2;
+        view.lat = (Math.min(...lats) + Math.max(...lats)) / 2;
+        const span = Math.max(Math.max(...lons) - Math.min(...lons), Math.max(...lats) - Math.min(...lats));
+        view.zoom = span > 5 ? 5.6 : span > 2.5 ? 6.6 : span > 1 ? 7.4 : 8.0;
+      }
+      computeAndDraw();
+    }
+
+    function renderStopsBuilder() {
+      const list = document.getElementById('stopsList');
+      list.innerHTML = '';
+      while (stopStartTimes.length < selectedStops.length) stopStartTimes.push('09:00');
+      selectedStops.forEach((icao, idx) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'stop-row-wrap';
+        const row = document.createElement('div');
+        row.className = 'stop-row';
+
+        const badge = document.createElement('div');
+        badge.className = 'stop-badge';
+        badge.textContent = String(idx + 1);
+
+        const sel = document.createElement('select');
+        AIRFIELDS.forEach(af => {
+          const opt = document.createElement('option');
+          opt.value = af.icao;
+          opt.textContent = `${af.icao} — ${af.name}`;
+          if (af.icao === icao) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.addEventListener('change', (e) => {
+          selectedStops[idx] = e.target.value;
+          applyAirfieldStops();
+        });
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button'; upBtn.className = 'stop-btn'; upBtn.textContent = '↑';
+        upBtn.title = 'Move up';
+        upBtn.disabled = idx === 0;
+        upBtn.addEventListener('click', () => {
+          if (idx > 0) {
+            [selectedStops[idx - 1], selectedStops[idx]] = [selectedStops[idx], selectedStops[idx - 1]];
+            document.getElementById('showTiming').addEventListener('change', () => { computeAndDraw(); renderStopsBuilder(); });
+    document.getElementById('timeDisplayMode').addEventListener('change', () => { computeAndDraw(); renderStopsBuilder(); });
+    renderStopsBuilder();
+            applyAirfieldStops();
+          }
+        });
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button'; downBtn.className = 'stop-btn'; downBtn.textContent = '↓';
+        downBtn.title = 'Move down';
+        downBtn.disabled = idx === selectedStops.length - 1;
+        downBtn.addEventListener('click', () => {
+          if (idx < selectedStops.length - 1) {
+            [selectedStops[idx + 1], selectedStops[idx]] = [selectedStops[idx], selectedStops[idx + 1]];
+            renderStopsBuilder();
+            applyAirfieldStops();
+          }
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button'; delBtn.className = 'stop-btn'; delBtn.textContent = '×';
+        delBtn.title = 'Remove stop';
+        delBtn.disabled = selectedStops.length <= 2;
+        delBtn.addEventListener('click', () => {
+          if (selectedStops.length > 2) {
+            selectedStops.splice(idx, 1);
+            renderStopsBuilder();
+            applyAirfieldStops();
+          }
+        });
+
+        row.append(badge, sel, upBtn, downBtn, delBtn);
+        wrap.appendChild(row);
+        if (idx === 0) {
+          const meta = document.createElement('div');
+          meta.className = 'stop-meta';
+          const lbl = document.createElement('span');
+          lbl.textContent = 'Departure Start Time:';
+          const tInp = document.createElement('input');
+          tInp.type = 'time';
+          tInp.value = stopStartTimes[0] || '09:00';
+          tInp.addEventListener('input', (e) => {
+            stopStartTimes[0] = e.target.value || '09:00';
+            computeAndDraw();
+            renderStopsBuilder();
+          });
+          meta.append(lbl, tInp);
+          wrap.appendChild(meta);
+        } else {
+          const meta = document.createElement('div');
+          meta.className = 'stop-meta';
+          const tArr = window._waypointTimings || [];
+          const info = tArr[idx];
+          const mode = document.getElementById('timeDisplayMode')?.value || 'eta';
+          meta.innerHTML = info
+            ? `<span>Leg ${idx} timing:</span><span class="time-pill">${mode === 'eta' ? 'ETA ' + info.eta : 'Travel ' + info.elapsed}</span>`
+            : '<span>Leg timing: —</span>';
+          wrap.appendChild(meta);
+        }
+        list.appendChild(wrap);
+      });
+    }
+
+    document.getElementById('addStopBtn').addEventListener('click', () => {
+      const nextAf = AIRFIELDS.find(a => !selectedStops.includes(a.icao)) || AIRFIELDS[0];
+      selectedStops.push(nextAf.icao);
+      stopStartTimes.push('09:00');
+      renderStopsBuilder();
+      applyAirfieldStops();
+    });
+
+    document.getElementById('addReturnBtn').addEventListener('click', () => {
+      if (selectedStops.length >= 2 && selectedStops[selectedStops.length - 1] !== selectedStops[0]) {
+        selectedStops.push(selectedStops[0]);
+        renderStopsBuilder();
+        applyAirfieldStops();
+      }
+    });
+
+    document.getElementById('applyRouteBtn').addEventListener('click', applyAirfieldStops);
+
+    // Keep presets in sync with the builder
+    document.getElementById('demoBtn').addEventListener('click', () => {
+      selectedStops = ['EGLL', 'EGPH'];
+      renderStopsBuilder();
+    });
+    document.getElementById('shortDemoBtn').addEventListener('click', () => {
+      selectedStops = ['EGKB', 'EGBJ'];
+      renderStopsBuilder();
+    });
+
+    renderStopsBuilder();
+
+
+    // =========================================================================
+    // 8. LIVE GPS TRACKING, OFF-PATH WARNING & INTERCEPT LINE + OFFLINE TILE CACHE
+    // =========================================================================
+    let gpsWatchId = null;
+    let currentPos = null; // { lon, lat, accM, heading }
+    let offPathInfo = null; // { distNM, nearestPoint, legIdx }
+
+    function nearestPointOnSegment(p, a, b) {
+      const cosLat = Math.cos(toRad(p[1]));
+      const px = p[0] * 60 * cosLat, py = p[1] * 60;
+      const ax = a[0] * 60 * cosLat, ay = a[1] * 60;
+      const bx = b[0] * 60 * cosLat, by = b[1] * 60;
+      const dx = bx - ax, dy = by - ay, lenSq = dx * dx + dy * dy;
+      const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+      const nx = a[0] + t * (b[0] - a[0]);
+      const ny = a[1] + t * (b[1] - a[1]);
+      return { point: [nx, ny], distNM: Math.hypot(px - (ax + t * dx), py - (ay + t * dy)) };
+    }
+
+    function evaluateOffPath() {
+      const banner = document.getElementById('offPathBanner');
+      if (!currentPos || activeRoute.length < 2) {
+        offPathInfo = null;
+        if (banner) banner.style.display = 'none';
+        return;
+      }
+      const p = [currentPos.lon, currentPos.lat];
+      let best = { distNM: Infinity, point: null, legIdx: -1 };
+      for (let i = 0; i < activeRoute.length - 1; i++) {
+        const res = nearestPointOnSegment(p, activeRoute[i].coord, activeRoute[i + 1].coord);
+        if (res.distNM < best.distNM) {
+          best = { distNM: res.distNM, point: res.point, legIdx: i };
+        }
+      }
+      const OFF_PATH_THRESHOLD_NM = 1.5;
+      if (best.distNM > OFF_PATH_THRESHOLD_NM) {
+        offPathInfo = best;
+        const hdg = Math.round(bearingDeg(p, best.point));
+        if (banner) {
+          banner.style.display = 'block';
+          banner.textContent = `⚠ OFF PATH (${best.distNM.toFixed(1)} NM) — Steer ${String(hdg).padStart(3,'0')}° to intercept route`;
+        }
+      } else {
+        offPathInfo = null;
+        if (banner) banner.style.display = 'none';
+      }
+    }
+
+    function startGPS() {
+      const st = document.getElementById('gpsStatus');
+      if (!navigator.geolocation) {
+        st.textContent = 'GPS not supported on this device/browser.';
+        document.getElementById('gpsToggle').checked = false;
+        return;
+      }
+      st.textContent = 'GPS: Acquiring device position…';
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          currentPos = {
+            lon: pos.coords.longitude,
+            lat: pos.coords.latitude,
+            accM: pos.coords.accuracy || 20,
+            heading: pos.coords.heading
+          };
+          st.textContent = `GPS: ${Math.abs(currentPos.lat).toFixed(4)}°${currentPos.lat>=0?'N':'S'}, ${Math.abs(currentPos.lon).toFixed(4)}°${currentPos.lon>=0?'E':'W'} (±${Math.round(currentPos.accM)}m)`;
+          evaluateOffPath();
+          drawAll();
+        },
+        (err) => {
+          st.textContent = `GPS error: ${err.message}`;
+        },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+      );
+    }
+
+    function stopGPS() {
+      if (gpsWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+      }
+      currentPos = null;
+      offPathInfo = null;
+      const banner = document.getElementById('offPathBanner');
+      if (banner) banner.style.display = 'none';
+      document.getElementById('gpsStatus').textContent = 'GPS: Off (tap to enable device location).';
+      drawAll();
+    }
+
+    document.getElementById('gpsToggle').addEventListener('change', (e) => {
+      if (e.target.checked) startGPS(); else stopGPS();
+    });
+
+    // Cache visible map tiles using the browser Cache API for offline use
+    document.getElementById('cacheTilesBtn').addEventListener('click', async () => {
+      const providerKey = document.getElementById('tileSource').value;
+      const provider = TILE_PROVIDERS[providerKey];
+      const st = document.getElementById('tileStatus');
+      if (!provider || !provider.url) {
+        st.textContent = 'Offline outline needs no caching.';
+        return;
+      }
+      if (!('caches' in window)) {
+        st.textContent = 'Browser Cache API unavailable (use HTTPS or localhost).';
+        return;
+      }
+      const cache = await caches.open('aeropath-tiles-v1');
+      const z = Math.max(4, Math.min(12, Math.round(view.zoom)));
+      const [minLon, maxLat] = screenToLL(0, 0);
+      const [maxLon, minLat] = screenToLL(canvas.clientWidth, canvas.clientHeight);
+      const n = Math.pow(2, z);
+      const x0 = Math.max(0, Math.floor((minLon + 180) / 360 * n));
+      const x1 = Math.min(n - 1, Math.floor((maxLon + 180) / 360 * n));
+      const y0 = Math.max(0, Math.floor((1 - Math.log(Math.tan(toRad(maxLat)) + 1/Math.cos(toRad(maxLat))) / Math.PI) / 2 * n));
+      const y1 = Math.min(n - 1, Math.floor((1 - Math.log(Math.tan(toRad(minLat)) + 1/Math.cos(toRad(minLat))) / Math.PI) / 2 * n));
+      let saved = 0, total = 0;
+      for (let tx = x0; tx <= x1; tx++) {
+        for (let ty = y0; ty <= y1; ty++) {
+          total++;
+          const url = provider.url(z, tx, ty);
+          try {
+            const resp = await fetch(url, { mode: 'cors' });
+            if (resp.ok) { await cache.put(url, resp); saved++; }
+          } catch (_) {}
+        }
+      }
+      st.textContent = `Cached ${saved}/${total} tiles offline for ${provider.name}.`;
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    loadPreset('sportstar');
+    resizeCanvas();
+  </script>
+</body>
+</html>
