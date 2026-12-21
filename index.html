@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>AeroPath UK — CAA VFR Prototype (v9)</title>
+  <title>AeroPath UK — CAA VFR Prototype (v10)</title>
   <style>
     :root {
       --bg: #070d16; --panel: #101824; --card: #0b121c; --border: #243347;
@@ -85,6 +85,14 @@
     }
     .time-pill { font-variant-numeric: tabular-nums; color: #7dd3fc; font-weight: 600; }
 
+    
+    .wpt-row {
+      display: grid; grid-template-columns: 22px 1fr 28px; gap: 5px; align-items: center;
+      background: #0d1520; border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px;
+      font-size: 11px; font-variant-numeric: tabular-nums;
+    }
+    .wpt-coord { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
     /* Map container */
     #mapWrap { position: relative; width: 100%; height: 100%; background: #091525; overflow: hidden; touch-action: none; }
     canvas#mapCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
@@ -135,7 +143,7 @@
 <body>
   <aside id="sidePanel">
     <div>
-      <h1>AeroPath UK <span class="badge">v9 · GPS & Offline</span></h1>
+      <h1>AeroPath UK <span class="badge">v10 · Plane Icon & Wpts</span></h1>
       <div class="sub">Planning prototype only — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
     </div>
 
@@ -239,7 +247,8 @@
           <input id="coordInput" placeholder="52.454, -1.748" />
           <button id="addCoordBtn" type="button">Add Waypoint</button>
         </div>
-        <div class="sub">Or tap directly anywhere on the map to drop custom pins.</div>
+        <div class="sub">Tap the map to add pins, or delete individual points below (e.g. #2, #3).</div>
+        <div id="customWptList" style="display:flex; flex-direction:column; gap:4px; margin-top:2px;"></div>
       </div>
 
       <div class="row3" style="margin-top:2px;">
@@ -548,6 +557,7 @@
       canvas.width = Math.max(1, Math.floor(w * dpr));
       canvas.height = Math.max(1, Math.floor(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (typeof renderCustomWaypoints === 'function') renderCustomWaypoints();
       drawAll();
     }
 
@@ -660,14 +670,41 @@
           ctx.fillStyle = '#ef4444'; ctx.fill();
           ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
         }
-        // Accuracy halo
-        ctx.beginPath(); ctx.arc(gx, gy, 16, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(14,165,233,0.22)'; ctx.fill();
-        ctx.strokeStyle = 'rgba(56,189,248,0.65)'; ctx.lineWidth = 1.5; ctx.stroke();
-        // GPS dot
-        ctx.beginPath(); ctx.arc(gx, gy, 7, 0, Math.PI * 2);
-        ctx.fillStyle = offPathInfo ? '#ef4444' : '#0ea5e9'; ctx.fill();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke();
+        // Small aircraft icon for selected aircraft profile
+        const craftKey = document.getElementById('craft')?.value || 'sportstar';
+        const hdgDeg = (typeof currentPos.heading === 'number' && Number.isFinite(currentPos.heading))
+          ? currentPos.heading
+          : (offPathInfo && offPathInfo.point ? bearingDeg([currentPos.lon, currentPos.lat], offPathInfo.point) : 0);
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(toRad(hdgDeg));
+        const fillCol = offPathInfo ? '#ef4444' : '#38bdf8';
+        ctx.fillStyle = fillCol;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        const wingSpan = craftKey === 'pa28' ? 11 : craftKey === 'c172' ? 12 : craftKey === 'monsun' ? 10 : 9.5;
+        const tailSpan = craftKey === 'pa28' ? 4.5 : 4;
+        ctx.beginPath();
+        ctx.moveTo(0, -10);              // nose
+        ctx.lineTo(2.2, -3);
+        ctx.lineTo(wingSpan, 1.5);       // right wing
+        ctx.lineTo(wingSpan, 3.8);
+        ctx.lineTo(2.2, 3.2);
+        ctx.lineTo(2.2, 7.5);
+        ctx.lineTo(tailSpan, 9.8);       // right tail
+        ctx.lineTo(tailSpan, 11.2);
+        ctx.lineTo(0, 9.6);              // tail center
+        ctx.lineTo(-tailSpan, 11.2);
+        ctx.lineTo(-tailSpan, 9.8);
+        ctx.lineTo(-2.2, 7.5);
+        ctx.lineTo(-2.2, 3.2);
+        ctx.lineTo(-wingSpan, 3.8);      // left wing
+        ctx.lineTo(-wingSpan, 1.5);
+        ctx.lineTo(-2.2, -3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
 
       // User waypoint pins (1, 2, 3...) + optional timing tag
@@ -1330,6 +1367,44 @@
       }
       st.textContent = `Cached ${saved}/${total} tiles offline for ${provider.name}.`;
     });
+
+
+    function renderCustomWaypoints() {
+      const box = document.getElementById('customWptList');
+      if (!box) return;
+      box.innerHTML = '';
+      if (!userWaypoints.length) {
+        box.innerHTML = '<div class="sub">No waypoints on route.</div>';
+        return;
+      }
+      userWaypoints.forEach((pt, idx) => {
+        const row = document.createElement('div');
+        row.className = 'wpt-row';
+        const badge = document.createElement('div');
+        badge.className = 'stop-badge';
+        badge.style.width = '20px';
+        badge.style.height = '20px';
+        badge.style.fontSize = '9.5px';
+        badge.textContent = String(idx + 1);
+
+        const lbl = document.createElement('div');
+        lbl.className = 'wpt-coord';
+        lbl.textContent = `${pt[1].toFixed(3)}°N, ${pt[0].toFixed(3)}°E`;
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'stop-btn';
+        del.textContent = '×';
+        del.title = `Delete point ${idx + 1}`;
+        del.addEventListener('click', () => {
+          userWaypoints.splice(idx, 1);
+          computeAndDraw();
+          renderCustomWaypoints();
+        });
+        row.append(badge, lbl, del);
+        box.appendChild(row);
+      });
+    }
 
     window.addEventListener('resize', resizeCanvas);
     loadPreset('sportstar');
