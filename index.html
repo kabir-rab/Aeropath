@@ -226,6 +226,25 @@
     @media (min-width: 821px) {
       .install-icon-btn.visible, .aside-install-btn.visible { display: none !important; }
     }
+
+    /* Saved & Shared Plans */
+    .plan-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center;
+      background: #0d1520; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+    }
+    .plan-row.active { border-color: var(--accent); background: rgba(56,189,248,.08); }
+    .plan-meta { min-width: 0; }
+    .plan-name { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .plan-sub { font-size: 10px; color: var(--muted); }
+    .plan-actions { display: flex; gap: 4px; }
+    .plan-actions button {
+      width: auto; min-height: 26px; padding: 2px 7px; font-size: 11px; border-radius: 5px;
+    }
+    .share-toast {
+      font-size: 11px; color: #86efac; background: rgba(34,197,94,.12);
+      border: 1px solid rgba(34,197,94,.35); border-radius: 6px; padding: 5px 8px; display: none;
+    }
+    .share-toast.show { display: block; }
   </style>
   <meta name="theme-color" content="#070d16" />
   <meta name="apple-mobile-web-app-title" content="AeroPath UK" />
@@ -238,7 +257,7 @@
 <body>
   <aside id="sidePanel">
     <div>
-      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge">Beta · PWA</span></span></h1>
+      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge" id="appVersionBadge">Beta v3 · PWA</span></span></h1>
       <div class="sub">Beta flight planning tool — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
     </div>
 
@@ -365,6 +384,20 @@
         <button id="shortDemoBtn" type="button">EGKB → EGBJ</button>
         <button id="clearBtn" type="button">Clear</button>
       </div>
+    </div>
+
+    <div class="section" id="plansSection">
+      <h2>Saved &amp; Shared Plans</h2>
+      <div style="display:grid; grid-template-columns: 1fr auto; gap:6px;">
+        <input id="planNameInput" type="text" placeholder="Plan name (e.g. Weekend Cotswolds)" maxlength="60" style="padding:6px 8px; font-size:12px;" />
+        <button id="savePlanBtn" class="primary" type="button" style="width:auto; min-height:32px; padding:0 12px; font-size:12px;">Save</button>
+      </div>
+      <div class="row2">
+        <button id="sharePlanBtn" type="button" style="min-height:30px; font-size:11.5px;">🔗 Share Link</button>
+        <button id="loadSharedBtn" type="button" style="min-height:30px; font-size:11.5px;">📥 Load Link</button>
+      </div>
+      <div id="shareToast" class="share-toast"></div>
+      <div id="savedPlansList" style="display:flex; flex-direction:column; gap:5px;"></div>
     </div>
 
     <div id="statusBox" class="alert ok">Route ready</div>
@@ -2084,6 +2117,279 @@
       });
 
       syncInstallButtons();
+    })();
+
+    // =========================================================================
+    // 11. SAVED PLANS (localStorage) & SHAREABLE PLAN LINKS (#plan=...)
+    // =========================================================================
+    (function initSavedAndSharedPlans() {
+      const STORAGE_KEY = 'aeropath_saved_plans_v1';
+      let activePlanId = null;
+
+      const nameInput = document.getElementById('planNameInput');
+      const saveBtn = document.getElementById('savePlanBtn');
+      const shareBtn = document.getElementById('sharePlanBtn');
+      const loadBtn = document.getElementById('loadSharedBtn');
+      const listEl = document.getElementById('savedPlansList');
+      const toastEl = document.getElementById('shareToast');
+
+      let toastTimer = null;
+      function showToast(msg, isError = false) {
+        if (!toastEl) return;
+        toastEl.textContent = msg;
+        toastEl.style.color = isError ? '#fca5a5' : '#86efac';
+        toastEl.style.background = isError ? 'rgba(239,68,68,.12)' : 'rgba(34,197,94,.12)';
+        toastEl.style.borderColor = isError ? 'rgba(239,68,68,.35)' : 'rgba(34,197,94,.35)';
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3500);
+      }
+
+      function readPlans() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function writePlans(plans) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(plans));
+        } catch (err) {
+          showToast('Storage full or blocked.', true);
+          logAppError('PLANS', `Failed to save plans: ${err.message}`);
+        }
+      }
+
+      function captureCurrentPlan(name) {
+        return {
+          v: 1,
+          name: (name || '').trim() || `Flight Plan (${new Date().toLocaleDateString('en-GB')})`,
+          updatedAt: Date.now(),
+          craft: document.getElementById('craft')?.value || 'sportstar',
+          alt: Number(document.getElementById('alt')?.value) || 3500,
+          wind: Number(document.getElementById('wind')?.value) || 0,
+          reserveMin: Number(document.getElementById('reserveMin')?.value) || 30,
+          crewWt: Number(document.getElementById('crewWt')?.value) || 85,
+          paxWt: Number(document.getElementById('paxWt')?.value) || 0,
+          bagWt: Number(document.getElementById('bagWt')?.value) || 0,
+          fuelLoad: Number(document.getElementById('fuelLoad')?.value) || 80,
+          autoAvoid: Boolean(document.getElementById('autoAvoid')?.checked),
+          mode: document.getElementById('tabAirfields')?.classList.contains('active') ? 'airfields' : 'coords',
+          stops: Array.isArray(selectedStops) ? [...selectedStops] : [],
+          startTimes: Array.isArray(stopStartTimes) ? [...stopStartTimes] : ['09:00'],
+          waypoints: userWaypoints.map(p => [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))])
+        };
+      }
+
+      function applyPlan(plan, sourceLabel = '') {
+        if (!plan || typeof plan !== 'object') return false;
+        if (plan.craft && AIRCRAFT_PRESETS[plan.craft]) {
+          document.getElementById('craft').value = plan.craft;
+          loadPreset(plan.craft);
+        }
+        const setVal = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && val !== undefined && val !== null) el.value = val;
+        };
+        setVal('alt', plan.alt);
+        setVal('wind', plan.wind);
+        setVal('reserveMin', plan.reserveMin);
+        setVal('crewWt', plan.crewWt);
+        setVal('paxWt', plan.paxWt);
+        setVal('bagWt', plan.bagWt);
+        setVal('fuelLoad', plan.fuelLoad);
+        if (typeof plan.autoAvoid === 'boolean') {
+          document.getElementById('autoAvoid').checked = plan.autoAvoid;
+        }
+        if (Array.isArray(plan.stops) && plan.stops.length >= 2) {
+          selectedStops = [...plan.stops];
+        }
+        if (Array.isArray(plan.startTimes) && plan.startTimes.length > 0) {
+          stopStartTimes = [...plan.startTimes];
+        }
+        if (Array.isArray(plan.waypoints)) {
+          userWaypoints = plan.waypoints.filter(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
+        }
+        if (plan.mode === 'coords') setNavTab('coords'); else setNavTab('airfields');
+        if (nameInput) nameInput.value = plan.name || '';
+        renderStopsBuilder();
+        if (typeof renderCustomWaypoints === 'function') renderCustomWaypoints();
+
+        // Center map on loaded route
+        if (userWaypoints.length > 0) {
+          const lons = userWaypoints.map(p => p[0]);
+          const lats = userWaypoints.map(p => p[1]);
+          view.lon = (Math.min(...lons) + Math.max(...lons)) / 2;
+          view.lat = (Math.min(...lats) + Math.max(...lats)) / 2;
+          const span = Math.max(Math.max(...lons) - Math.min(...lons), Math.max(...lats) - Math.min(...lats));
+          view.zoom = span > 5 ? 5.6 : span > 2.5 ? 6.6 : span > 1 ? 7.4 : 8.0;
+        }
+        computeAndDraw();
+        if (sourceLabel) showToast(`Loaded ${sourceLabel}: ${plan.name || 'Plan'}`);
+        return true;
+      }
+
+      // Base64url helpers safe for Unicode plan names
+      function encodePlan(obj) {
+        const json = JSON.stringify(obj);
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        bytes.forEach(b => { bin += String.fromCharCode(b); });
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function decodePlan(str) {
+        const clean = str.trim().replace(/^.*#plan=/, '').replace(/&.*$/, '');
+        const b64 = clean.replace(/-/g, '+').replace(/_/g, '/');
+        const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        const bin = atob(pad);
+        const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+        return JSON.parse(new TextDecoder().decode(bytes));
+      }
+
+      function renderPlans() {
+        if (!listEl) return;
+        const plans = readPlans();
+        if (!plans.length) {
+          listEl.innerHTML = '<div class="sub">No saved plans yet. Enter a name and tap Save.</div>';
+          return;
+        }
+        listEl.innerHTML = '';
+        plans.forEach((plan) => {
+          const row = document.createElement('div');
+          row.className = 'plan-row' + (plan.id === activePlanId ? ' active' : '');
+
+          const meta = document.createElement('div');
+          meta.className = 'plan-meta';
+          const title = document.createElement('div');
+          title.className = 'plan-name';
+          title.textContent = plan.name;
+          const sub = document.createElement('div');
+          sub.className = 'plan-sub';
+          const wpCount = Array.isArray(plan.waypoints) ? plan.waypoints.length : 0;
+          sub.textContent = `${wpCount} pts · ${plan.alt || 3500} ft · ${String(plan.craft || '').toUpperCase()}`;
+          meta.append(title, sub);
+
+          const actions = document.createElement('div');
+          actions.className = 'plan-actions';
+
+          const loadB = document.createElement('button');
+          loadB.type = 'button'; loadB.textContent = 'Load';
+          loadB.title = 'Load plan';
+          loadB.addEventListener('click', () => {
+            activePlanId = plan.id;
+            applyPlan(plan, 'plan');
+            renderPlans();
+          });
+
+          const renB = document.createElement('button');
+          renB.type = 'button'; renB.textContent = 'Rename';
+          renB.title = 'Rename plan';
+          renB.addEventListener('click', () => {
+            const next = prompt('Rename flight plan:', plan.name);
+            if (!next || !next.trim()) return;
+            const all = readPlans();
+            const target = all.find(p => p.id === plan.id);
+            if (target) {
+              target.name = next.trim().slice(0, 60);
+              target.updatedAt = Date.now();
+              writePlans(all);
+              if (activePlanId === plan.id && nameInput) nameInput.value = target.name;
+              renderPlans();
+              showToast(`Renamed to "${target.name}"`);
+            }
+          });
+
+          const delB = document.createElement('button');
+          delB.type = 'button'; delB.textContent = '×';
+          delB.title = 'Delete plan';
+          delB.addEventListener('click', () => {
+            const all = readPlans().filter(p => p.id !== plan.id);
+            writePlans(all);
+            if (activePlanId === plan.id) activePlanId = null;
+            renderPlans();
+            showToast(`Deleted "${plan.name}"`);
+          });
+
+          actions.append(loadB, renB, delB);
+          row.append(meta, actions);
+          listEl.appendChild(row);
+        });
+      }
+
+      saveBtn?.addEventListener('click', () => {
+        const name = (nameInput?.value || '').trim();
+        const plan = captureCurrentPlan(name);
+        const plans = readPlans();
+        const existing = plans.find(p => p.name.toLowerCase() === plan.name.toLowerCase());
+        if (existing) {
+          Object.assign(existing, plan, { id: existing.id });
+          activePlanId = existing.id;
+          showToast(`Updated "${existing.name}"`);
+        } else {
+          const id = 'p_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+          plans.unshift({ id, ...plan });
+          activePlanId = id;
+          showToast(`Saved "${plan.name}"`);
+        }
+        writePlans(plans);
+        if (nameInput) nameInput.value = plan.name;
+        renderPlans();
+      });
+
+      shareBtn?.addEventListener('click', async () => {
+        try {
+          const plan = captureCurrentPlan(nameInput?.value || '');
+          const token = encodePlan(plan);
+          const url = `${location.origin}${location.pathname}#plan=${token}`;
+          if (navigator.share && /android|iphone|ipad|ipod/i.test(navigator.userAgent || '')) {
+            try {
+              await navigator.share({ title: `AeroPath UK: ${plan.name}`, text: `Flight plan: ${plan.name}`, url });
+              showToast('Share sheet opened.');
+              return;
+            } catch (_) {}
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(url);
+            showToast('Share link copied to clipboard!');
+          } else {
+            prompt('Copy this shareable plan link:', url);
+          }
+        } catch (err) {
+          showToast('Could not generate share link.', true);
+          logAppError('SHARE', `Failed to encode share link: ${err.message}`);
+        }
+      });
+
+      loadBtn?.addEventListener('click', () => {
+        const raw = prompt('Paste a shared AeroPath UK plan link:');
+        if (!raw || !raw.trim()) return;
+        try {
+          const plan = decodePlan(raw);
+          applyPlan(plan, 'shared link');
+          activePlanId = null;
+          renderPlans();
+        } catch (err) {
+          showToast('Invalid share link.', true);
+          logAppError('SHARE', `Failed to decode share link: ${err.message}`);
+        }
+      });
+
+      // Auto-load shared plan when opened via #plan=... URL
+      if (location.hash && location.hash.includes('plan=')) {
+        try {
+          const shared = decodePlan(location.hash);
+          applyPlan(shared, 'shared plan');
+        } catch (err) {
+          logAppError('SHARE', `Invalid #plan hash on load: ${err.message}`);
+        }
+      }
+
+      renderPlans();
     })();
   </script>
 </body>
