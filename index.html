@@ -257,7 +257,7 @@
 <body>
   <aside id="sidePanel">
     <div>
-      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge" id="appVersionBadge">Beta v5 · PWA</span></span></h1>
+      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge" id="appVersionBadge">Beta v6 · PWA</span></span></h1>
       <div class="sub">Beta flight planning tool — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
     </div>
 
@@ -923,32 +923,35 @@
     function buildActiveRoute(userPts, altFt, autoAvoid) {
       const pts = userPts.map(p => ({ coord: p, auto: false }));
       if (!autoAvoid || pts.length < 2) return pts;
+      const ceilEl = document.getElementById('ceil');
+      const acCeil = ceilEl ? (Number(ceilEl.value) || 10000) : 10000;
       let out = [...pts];
-      for (let pass = 0; pass < 4; pass++) {
+      for (let pass = 0; pass < 3; pass++) {
         let changed = false;
-        const next = [out[0]];
+        const next = [ { ...out[0] } ];
         for (let i = 0; i < out.length - 1; i++) {
-          const a = out[i].coord, b = out[i+1].coord;
-          const hits = legConflicts(a, b, altFt);
+          const cur = next[next.length - 1];
+          const a = out[i].coord, b = out[i + 1].coord;
+          const legAlt = cur.legAltOverride !== undefined ? cur.legAltOverride : altFt;
+          const hits = legConflicts(a, b, legAlt);
           if (hits.length > 0) {
-            const ceilEl = document.getElementById('ceil');
-            const acCeil = ceilEl ? (Number(ceilEl.value) || 10000) : 10000;
             const vc = chooseVerticalClearance(hits, altFt, acCeil);
-            if (vc) {
-              // Vertical clearance is possible: stay on direct track at vc.altFt (no lateral detour)
-              out[i].legAltOverride = vc.altFt;
-              out[i].legAltAction = vc.action;
-              out[i].legAvoided = hits.map(h => h.id).join(', ');
+            if (vc && legConflicts(a, b, vc.altFt).length === 0) {
+              // Straight A -> B by adjusting altitude (no extra waypoint!)
+              cur.legAltOverride = vc.altFt;
+              cur.legAltAction = vc.action;
+              cur.legAvoided = hits.map(h => h.id).join(', ');
             } else {
+              // Only add a lateral detour if OVER/UNDER is impossible
               const z = hits[0], brgAB = bearingDeg(a, b);
               const left = destination(z.center, (brgAB - 90 + 360) % 360, z.radiusNM + 2.5);
               const right = destination(z.center, (brgAB + 90) % 360, z.radiusNM + 2.5);
-              const detour = (distNM(a, left)+distNM(left, b)) <= (distNM(a, right)+distNM(right, b)) ? left : right;
+              const detour = (distNM(a, left) + distNM(left, b)) <= (distNM(a, right) + distNM(right, b)) ? left : right;
               next.push({ coord: detour, auto: true, avoided: z.id });
               changed = true;
             }
           }
-          next.push(out[i+1]);
+          next.push({ ...out[i + 1] });
         }
         out = next;
         if (!changed) break;
@@ -1105,10 +1108,14 @@
       const showLabels = document.getElementById('showLabels').checked;
       const useGeoDraw = document.getElementById('useGeoAirspace')?.checked ?? true;
       if (useGeoDraw && geoAirspaceFeatures.length > 0) {
+        const acCeilDraw = Number(document.getElementById('ceil')?.value) || 10000;
         geoAirspaceFeatures.forEach(f => {
           const p = f.properties || {};
+          if (isDroneOnlyAirspace(p)) return;
           const geom = f.geometry || {};
           if (!geom.coordinates) return;
+          const floorFtCheck = parseAltToFt(p.floorFt ?? p.lower ?? p.base, 0);
+          if (floorFtCheck > acCeilDraw) return;
           const t = (p.type || p.class || '').toLowerCase();
           const isProh = t.includes('prohibited') || t === 'p' || t === 'r';
           const isRest = t.includes('restricted') || t.includes('danger') || t === 'd';
@@ -2000,10 +2007,22 @@
       return fallback;
     }
 
+        function isDroneOnlyAirspace(p) {
+      const t = String(p.aixmType || p.type || p.class || '').toUpperCase();
+      const n = String(p.name || '').toUpperCase();
+      const d = String(p.id || '').toUpperCase();
+      return (
+        t === 'UAS_FR' || t === 'UAS' || t === 'DRONE' || t === 'RPAS' ||
+        /FRZ|\bUAS\b|DRONE|RPAS|UNMANNED/.test(n) ||
+        d.includes('FRZ')
+      );
+    }
+
     function normalizeGeoZones(features) {
       const zones = [];
       features.forEach((f, idx) => {
         const p = f.properties || {};
+        if (isDroneOnlyAirspace(p)) return;
         const geom = f.geometry || {};
         if (!geom.coordinates) return;
         const polys = geom.type === 'Polygon' ? [geom.coordinates] : (geom.type === 'MultiPolygon' ? geom.coordinates : []);
@@ -2141,6 +2160,7 @@
         const type = (t === 'P' || d.startsWith('EG P') || n.includes('PROHIBITED')) ? 'prohibited'
           : (t === 'R' || t === 'D' || d.startsWith('EG R') || d.startsWith('EG D') || n.includes('RESTRICTED') || n.includes('DANGER') || n.includes('FRZ')) ? 'restricted'
           : 'controlled';
+        if (isDroneOnlyAirspace({ aixmType: asType, name, id: designator })) return;
         if (type === 'controlled' && floorFt >= 19500) return;
         features.push({
           type: 'Feature',
