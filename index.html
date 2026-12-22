@@ -257,7 +257,7 @@
 <body>
   <aside id="sidePanel">
     <div>
-      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge" id="appVersionBadge">Beta v4 · PWA</span></span></h1>
+      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge" id="appVersionBadge">Beta v5 · PWA</span></span></h1>
       <div class="sub">Beta flight planning tool — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
     </div>
 
@@ -887,6 +887,39 @@
       }
       return AIRSPACES.filter(z => z.type === 'controlled' && altFt <= z.ceilFt && pointToSegmentDistNM(z.center, a, b) < z.radiusNM);
     }
+    function formatAlt(ft) {
+      if (ft <= 0) return 'SFC';
+      if (ft >= 55000) return 'UNL';
+      if (ft >= 10000) return 'FL' + Math.round(ft / 100);
+      return `${Math.round(ft)}ft`;
+    }
+
+    function legOverlapsAnyZone(a, b) {
+      const gz = activeGeoZones();
+      if (gz) {
+        return gz.filter(z => z.type !== 'controlled' && z.rings.some(r => segmentHitsRing(a, b, r)));
+      }
+      return AIRSPACES.filter(z => z.type !== 'controlled' && pointToSegmentDistNM(z.center, a, b) < z.radiusNM);
+    }
+
+    function chooseVerticalClearance(hits, plannedAltFt, aircraftCeilFt) {
+      const MARGIN = 500;
+      const highestCeil = Math.max(...hits.map(z => z.ceilFt));
+      const lowestFloor = Math.min(...hits.map(z => z.floorFt));
+      const overAlt = Math.ceil((highestCeil + MARGIN) / 500) * 500;
+      const underAlt = Math.floor((lowestFloor - MARGIN) / 500) * 500;
+      const canOver = highestCeil < 50000 && overAlt <= aircraftCeilFt;
+      const canUnder = lowestFloor > 1000 && underAlt >= 500;
+      if (canOver && canUnder) {
+        return Math.abs(overAlt - plannedAltFt) <= Math.abs(plannedAltFt - underAlt)
+          ? { altFt: overAlt, action: 'OVER', ref: highestCeil }
+          : { altFt: underAlt, action: 'UNDER', ref: lowestFloor };
+      }
+      if (canOver) return { altFt: overAlt, action: 'OVER', ref: highestCeil };
+      if (canUnder) return { altFt: underAlt, action: 'UNDER', ref: lowestFloor };
+      return null;
+    }
+
     function buildActiveRoute(userPts, altFt, autoAvoid) {
       const pts = userPts.map(p => ({ coord: p, auto: false }));
       if (!autoAvoid || pts.length < 2) return pts;
@@ -898,12 +931,22 @@
           const a = out[i].coord, b = out[i+1].coord;
           const hits = legConflicts(a, b, altFt);
           if (hits.length > 0) {
-            const z = hits[0], brgAB = bearingDeg(a, b);
-            const left = destination(z.center, (brgAB - 90 + 360) % 360, z.radiusNM + 2.5);
-            const right = destination(z.center, (brgAB + 90) % 360, z.radiusNM + 2.5);
-            const detour = (distNM(a, left)+distNM(left, b)) <= (distNM(a, right)+distNM(right, b)) ? left : right;
-            next.push({ coord: detour, auto: true, avoided: z.id });
-            changed = true;
+            const ceilEl = document.getElementById('ceil');
+            const acCeil = ceilEl ? (Number(ceilEl.value) || 10000) : 10000;
+            const vc = chooseVerticalClearance(hits, altFt, acCeil);
+            if (vc) {
+              // Vertical clearance is possible: stay on direct track at vc.altFt (no lateral detour)
+              out[i].legAltOverride = vc.altFt;
+              out[i].legAltAction = vc.action;
+              out[i].legAvoided = hits.map(h => h.id).join(', ');
+            } else {
+              const z = hits[0], brgAB = bearingDeg(a, b);
+              const left = destination(z.center, (brgAB - 90 + 360) % 360, z.radiusNM + 2.5);
+              const right = destination(z.center, (brgAB + 90) % 360, z.radiusNM + 2.5);
+              const detour = (distNM(a, left)+distNM(left, b)) <= (distNM(a, right)+distNM(right, b)) ? left : right;
+              next.push({ coord: detour, auto: true, avoided: z.id });
+              changed = true;
+            }
           }
           next.push(out[i+1]);
         }
@@ -1069,21 +1112,23 @@
           const t = (p.type || p.class || '').toLowerCase();
           const isProh = t.includes('prohibited') || t === 'p' || t === 'r';
           const isRest = t.includes('restricted') || t.includes('danger') || t === 'd';
-          const fill = isProh ? 'rgba(239,68,68,0.22)' : isRest ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.12)';
           const stroke = isProh ? '#ef4444' : isRest ? '#f59e0b' : '#38bdf8';
+          const floorFt = parseAltToFt(p.floorFt ?? p.lower ?? p.base, 0);
+          const ceilFt = parseAltToFt(p.ceilFt ?? p.upper ?? p.top, 60000);
+          const limTxt = `${formatAlt(floorFt)}–${formatAlt(ceilFt)}`;
           const polys = geom.type === 'Polygon' ? [geom.coordinates] : (geom.type === 'MultiPolygon' ? geom.coordinates : []);
           polys.forEach(poly => {
             if (poly[0] && poly[0].length >= 3) {
               ctx.save();
               ctx.setLineDash([5, 4]);
-              drawPoly(poly[0], fill, stroke, 1.6);
+              drawPoly(poly[0], null, stroke, 1.6);
               ctx.restore();
               if (showLabels && (p.id || p.name)) {
                 const mid = poly[0][0];
                 const [cx, cy] = llToScreen(mid[0], mid[1]);
                 ctx.fillStyle = stroke;
                 ctx.font = 'bold 9px system-ui, sans-serif';
-                ctx.fillText(p.id || p.name, cx + 4, cy);
+                ctx.fillText(`${p.id || p.name} (${limTxt})`, cx + 4, cy);
               }
             }
           });
@@ -1092,18 +1137,17 @@
       if (!useGeoDraw || geoAirspaceFeatures.length === 0) AIRSPACES.forEach(z => {
         const ring = [];
         for (let i = 0; i <= 40; i++) ring.push(destination(z.center, (i/40)*360, z.radiusNM));
-        const fill = z.type === 'prohibited' ? 'rgba(239,68,68,0.22)' : z.type === 'restricted' ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.12)';
         const stroke = z.type === 'prohibited' ? '#ef4444' : z.type === 'restricted' ? '#f59e0b' : '#38bdf8';
         ctx.save();
         ctx.setLineDash([5, 4]);
-        drawPoly(ring, fill, stroke, 1.8);
+        drawPoly(ring, null, stroke, 1.8);
         ctx.restore();
         if (showLabels) {
           const [cx, cy] = llToScreen(z.center[0], z.center[1]);
           ctx.fillStyle = stroke;
           ctx.font = 'bold 9.5px system-ui, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(z.id, cx, cy + 3);
+          ctx.fillText(`${z.id} (${formatAlt(z.floorFt)}–${formatAlt(z.ceilFt)})`, cx, cy + 3);
           ctx.textAlign = 'left';
         }
       });
@@ -1131,15 +1175,37 @@
         });
       }
 
-      // Route legs
+      // Route legs + altitude clearance label on each segment
       for (let i = 0; i < activeRoute.length - 1; i++) {
         const [x1, y1] = llToScreen(activeRoute[i].coord[0], activeRoute[i].coord[1]);
         const [x2, y2] = llToScreen(activeRoute[i+1].coord[0], activeRoute[i+1].coord[1]);
+        const col = routeSegColors[i] || '#22c55e';
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
-        ctx.strokeStyle = routeSegColors[i] || '#22c55e';
+        ctx.strokeStyle = col;
         ctx.lineWidth = 4;
         ctx.lineCap = 'round';
         ctx.stroke();
+
+        const segAlt = activeRoute[i].legAltOverride;
+        const plannedAlt = Number(document.getElementById('alt').value) || 0;
+        const act = activeRoute[i].legAltAction;
+        const lbl = segAlt !== undefined
+          ? `${act} ${formatAlt(segAlt)}`
+          : `${formatAlt(plannedAlt)}`;
+        if (Math.hypot(x2 - x1, y2 - y1) > 48) {
+          const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+          ctx.font = 'bold 9.5px system-ui, sans-serif';
+          const tw = ctx.measureText(lbl).width + 8;
+          ctx.fillStyle = 'rgba(11,18,28,0.88)';
+          ctx.fillRect(mx - tw / 2, my - 9, tw, 17);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mx - tw / 2, my - 9, tw, 17);
+          ctx.fillStyle = '#f8fafc';
+          ctx.textAlign = 'center';
+          ctx.fillText(lbl, mx, my + 3);
+          ctx.textAlign = 'left';
+        }
       }
 
       // Auto-detour pins ('A')
@@ -1302,8 +1368,9 @@
         const mins = (nm / gs) * 60, legFuel = (mins / 60) * effBurn;
         totalNM += nm;
         fuelRem -= legFuel;
-        const hits = legConflicts(a, b, altFt);
-        const ctrl = legControlled(a, b, altFt);
+        const segAltFt = activeRoute[i].legAltOverride !== undefined ? activeRoute[i].legAltOverride : altFt;
+        const hits = legConflicts(a, b, segAltFt);
+        const ctrl = legControlled(a, b, segAltFt);
 
         let color = '#22c55e', status = 'OK';
         if (fuelRem < reserveL) {
@@ -1313,6 +1380,10 @@
         }
         if (altFt > ceil || overMtow) { color = '#ef4444'; status = 'LIMIT'; }
         if (hits.length > 0) { color = '#ef4444'; status = hits[0].id; anyNfz = true; }
+        else if (status === 'OK' && activeRoute[i].legAltOverride !== undefined) {
+          color = '#a855f7';
+          status = `${activeRoute[i].legAltAction} ${formatAlt(activeRoute[i].legAltOverride)}`;
+        }
         else if (status === 'OK' && (activeRoute[i].auto || activeRoute[i+1].auto)) { color = '#a855f7'; status = 'DETOUR'; }
         else if (status === 'OK' && ctrl.length > 0) { color = '#f59e0b'; status = ctrl[0].id; anyCtrl = true; }
 
@@ -2070,6 +2141,7 @@
         const type = (t === 'P' || d.startsWith('EG P') || n.includes('PROHIBITED')) ? 'prohibited'
           : (t === 'R' || t === 'D' || d.startsWith('EG R') || d.startsWith('EG D') || n.includes('RESTRICTED') || n.includes('DANGER') || n.includes('FRZ')) ? 'restricted'
           : 'controlled';
+        if (type === 'controlled' && floorFt >= 19500) return;
         features.push({
           type: 'Feature',
           properties: {
