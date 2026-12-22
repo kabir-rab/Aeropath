@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>AeroPath UK — CAA VFR Prototype (v10)</title>
+  <title>AeroPath UK — CAA VFR Prototype (v12)</title>
   <style>
     :root {
       --bg: #070d16; --panel: #101824; --card: #0b121c; --border: #243347;
@@ -143,7 +143,7 @@
 <body>
   <aside id="sidePanel">
     <div>
-      <h1>AeroPath UK <span class="badge">v10 · Plane Icon & Wpts</span></h1>
+      <h1>AeroPath UK <span class="badge">v12 · GeoJSON Airspace</span></h1>
       <div class="sub">Planning prototype only — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
     </div>
 
@@ -164,12 +164,25 @@
       <div id="gpsStatus" class="sub">GPS: Off (tap to enable device location).</div>
       <div class="row2">
         <label class="checkline"><input id="autoAvoid" type="checkbox" checked /> Auto-avoid NFZ</label>
-        <label class="checkline"><input id="showAirfields" type="checkbox" checked /> UK Airfields</label>
+        <label class="checkline"><input id="showAirfields" type="checkbox" checked /> Show All Airfields</label>
+      </div>
+      <div class="row3" style="font-size:11px;">
+        <label class="checkline"><input id="catGA" type="checkbox" checked /> GA</label>
+        <label class="checkline"><input id="catComm" type="checkbox" checked /> Major</label>
+        <label class="checkline"><input id="catStrip" type="checkbox" checked /> Strips</label>
       </div>
       <div class="row2">
         <label class="checkline"><input id="showGrid" type="checkbox" checked /> Lat/Lon Grid</label>
         <label class="checkline"><input id="showLabels" type="checkbox" checked /> Airspace Labels</label>
       </div>
+      <div class="row2" style="margin-top:2px;">
+        <label class="checkline"><input id="useGeoAirspace" type="checkbox" checked /> Use GeoJSON Airspace</label>
+        <button id="syncGeoBtn" type="button" style="min-height:28px; padding:4px 6px; font-size:11px;">Reload GeoJSON</button>
+      </div>
+      <label style="margin:2px 0 0; display:flex; align-items:center; justify-content:center; min-height:28px; padding:4px 6px; font-size:11px; background:#19283c; border:1px solid var(--border); border-radius:6px; cursor:pointer; color:var(--text); font-weight:600;">
+        Upload Custom GeoJSON (.geojson / .json)<input id="uploadGeoInput" type="file" accept=".geojson,.json" style="display:none;" />
+      </label>
+      <div id="geoStatus" class="sub">Airspace: Auto-loading ./airspace.geojson…</div>
     </div>
 
     <div class="section">
@@ -231,7 +244,8 @@
 
       <!-- Tab 1: Predefined Airfields Multi-Leg Builder -->
       <div id="paneAirfields" class="tab-pane active">
-        <div class="sub">Pick departure, destination, and add as many stops or return legs as you want.</div>
+        <div class="sub">Search and filter airfields/farm strips, then pick departure, destination &amp; stops.</div>
+        <input id="afSearch" type="text" placeholder="Search airfield, ICAO or farm strip…" style="padding:6px 8px; font-size:12px;" />
         <div id="stopsList" style="display:flex; flex-direction:column; gap:5px;"></div>
         <div class="row2">
           <button id="addStopBtn" type="button">+ Add Stop</button>
@@ -362,36 +376,144 @@
     ];
 
     const AIRFIELDS = [
-      { icao: 'EGLM', name: 'White Waltham (Base)', lon: -0.774, lat: 51.501 },
-      { icao: 'EGTF', name: 'Fairoaks', lon: -0.559, lat: 51.348 },
-      { icao: 'EGLK', name: 'Blackbushe', lon: -0.847, lat: 51.324 },
-      { icao: 'EGTR', name: 'Elstree', lon: -0.326, lat: 51.656 },
-      { icao: 'EGLD', name: 'Denham', lon: -0.513, lat: 51.588 },
-      { icao: 'EGWU', name: 'Northolt', lon: -0.418, lat: 51.553 },
-      { icao: 'EGTK', name: 'Oxford (Kidlington)', lon: -1.320, lat: 51.837 },
-      { icao: 'EGTO', name: 'Rochester', lon: 0.503, lat: 51.352 },
-      { icao: 'EGMD', name: 'Lydd', lon: 0.939, lat: 50.956 },
-      { icao: 'EGKA', name: 'Shoreham', lon: -0.297, lat: 50.836 },
-      { icao: 'EGSU', name: 'Duxford', lon: 0.132, lat: 52.091 },
-      { icao: 'EGBW', name: 'Wellesbourne', lon: -1.614, lat: 52.192 },
-      { icao: 'EGNH', name: 'Blackpool', lon: -3.028, lat: 53.772 },
-      { icao: 'EGCB', name: 'Barton (Manchester)', lon: -2.390, lat: 53.472 },
-      { icao: 'EGLL', name: 'Heathrow', lon: -0.454, lat: 51.470 },
-      { icao: 'EGKB', name: 'Biggin Hill', lon: 0.032, lat: 51.331 },
-      { icao: 'EGTB', name: 'Wycombe', lon: -0.808, lat: 51.612 },
-      { icao: 'EGBJ', name: 'Gloucester', lon: -2.167, lat: 51.894 },
-      { icao: 'EGGD', name: 'Bristol', lon: -2.719, lat: 51.383 },
-      { icao: 'EGBB', name: 'Birmingham', lon: -1.748, lat: 52.454 },
-      { icao: 'EGCC', name: 'Manchester', lon: -2.275, lat: 53.354 },
-      { icao: 'EGNM', name: 'Leeds', lon: -1.661, lat: 53.866 },
-      { icao: 'EGNT', name: 'Newcastle', lon: -1.692, lat: 55.037 },
-      { icao: 'EGPH', name: 'Edinburgh', lon: -3.372, lat: 55.950 },
-      { icao: 'EGPF', name: 'Glasgow', lon: -4.433, lat: 55.872 },
-      { icao: 'EGPD', name: 'Aberdeen', lon: -2.198, lat: 57.202 },
-      { icao: 'EGAA', name: 'Belfast', lon: -6.216, lat: 54.657 },
-      { icao: 'EGSH', name: 'Norwich', lon: 1.283, lat: 52.676 },
-      { icao: 'EGHQ', name: 'Newquay', lon: -4.995, lat: 50.441 },
-      { icao: 'EGPE', name: 'Inverness', lon: -4.048, lat: 57.542 }
+      // --- LICENSED / CERTIFICATED & MAJOR GA AIRFIELDS ---
+      { icao: 'EGLM', name: 'White Waltham (Base)', lon: -0.774, lat: 51.501, cat: 'ga' },
+      { icao: 'EGTB', name: 'Wycombe Air Park / Booker', lon: -0.808, lat: 51.612, cat: 'ga' },
+      { icao: 'EGLD', name: 'Denham', lon: -0.513, lat: 51.588, cat: 'ga' },
+      { icao: 'EGTR', name: 'Elstree', lon: -0.326, lat: 51.656, cat: 'ga' },
+      { icao: 'EGTF', name: 'Fairoaks', lon: -0.559, lat: 51.348, cat: 'ga' },
+      { icao: 'EGLK', name: 'Blackbushe', lon: -0.847, lat: 51.324, cat: 'ga' },
+      { icao: 'EGLF', name: 'Farnborough', lon: -0.776, lat: 51.276, cat: 'commercial' },
+      { icao: 'EGKB', name: 'Biggin Hill', lon: 0.032, lat: 51.331, cat: 'ga' },
+      { icao: 'EGKR', name: 'Redhill', lon: -0.138, lat: 51.213, cat: 'ga' },
+      { icao: 'EGTO', name: 'Rochester', lon: 0.503, lat: 51.352, cat: 'ga' },
+      { icao: 'EGKH', name: 'Lashenden / Headcorn', lon: 0.642, lat: 51.157, cat: 'ga' },
+      { icao: 'EGMD', name: 'Lydd', lon: 0.939, lat: 50.956, cat: 'ga' },
+      { icao: 'EGKA', name: 'Shoreham / Brighton City', lon: -0.297, lat: 50.836, cat: 'ga' },
+      { icao: 'EGHR', name: 'Chichester / Goodwood', lon: -0.759, lat: 50.859, cat: 'ga' },
+      { icao: 'EGSG', name: 'Stapleford', lon: 0.156, lat: 51.652, cat: 'ga' },
+      { icao: 'EGSL', name: 'Andrewsfield', lon: 0.449, lat: 51.895, cat: 'ga' },
+      { icao: 'EGSC', name: 'Cambridge', lon: 0.175, lat: 52.205, cat: 'ga' },
+      { icao: 'EGSU', name: 'Duxford', lon: 0.132, lat: 52.091, cat: 'ga' },
+      { icao: 'EGWU', name: 'Northolt', lon: -0.418, lat: 51.553, cat: 'commercial' },
+      { icao: 'EGLC', name: 'London City', lon: 0.055, lat: 51.505, cat: 'commercial' },
+      { icao: 'EGKK', name: 'London Gatwick', lon: -0.190, lat: 51.148, cat: 'commercial' },
+      { icao: 'EGLL', name: 'London Heathrow', lon: -0.454, lat: 51.470, cat: 'commercial' },
+      { icao: 'EGGW', name: 'London Luton', lon: -0.368, lat: 51.875, cat: 'commercial' },
+      { icao: 'EGSS', name: 'London Stansted', lon: 0.235, lat: 51.885, cat: 'commercial' },
+      { icao: 'EGMC', name: 'Southend', lon: 0.696, lat: 51.571, cat: 'commercial' },
+      { icao: 'EGHF', name: 'Lee-on-Solent', lon: -1.207, lat: 50.815, cat: 'ga' },
+      { icao: 'EGHI', name: 'Southampton', lon: -1.357, lat: 50.950, cat: 'commercial' },
+      { icao: 'EGHJ', name: 'Bembridge', lon: -1.110, lat: 50.678, cat: 'ga' },
+      { icao: 'EGGD', name: 'Bristol', lon: -2.719, lat: 51.383, cat: 'commercial' },
+      { icao: 'EGBJ', name: 'Gloucestershire', lon: -2.167, lat: 51.894, cat: 'ga' },
+      { icao: 'EGBP', name: 'Kemble / Cotswold', lon: -2.057, lat: 51.668, cat: 'ga' },
+      { icao: 'EGTE', name: 'Exeter', lon: -3.414, lat: 50.734, cat: 'commercial' },
+      { icao: 'EGHH', name: 'Bournemouth', lon: -1.842, lat: 50.780, cat: 'commercial' },
+      { icao: 'EGHA', name: 'Compton Abbas', lon: -2.154, lat: 50.967, cat: 'ga' },
+      { icao: 'EGTU', name: 'Dunkeswell', lon: -3.235, lat: 50.861, cat: 'ga' },
+      { icao: 'EGHQ', name: 'Newquay', lon: -4.995, lat: 50.441, cat: 'commercial' },
+      { icao: 'EGHC', name: 'Lands End / St Just', lon: -5.671, lat: 50.103, cat: 'ga' },
+      { icao: 'EGLA', name: 'Bodmin', lon: -4.666, lat: 50.499, cat: 'ga' },
+      { icao: 'EGLP', name: 'Brimpton', lon: -1.168, lat: 51.383, cat: 'strip' },
+      { icao: 'EGHG', name: 'Yeovil', lon: -2.639, lat: 50.941, cat: 'ga' },
+      { icao: 'EGHE', name: 'Scilly Isles / St Marys', lon: -6.292, lat: 49.913, cat: 'commercial' },
+      { icao: 'EGBB', name: 'Birmingham', lon: -1.748, lat: 52.454, cat: 'commercial' },
+      { icao: 'EGBO', name: 'Wolverhampton / Halfpenny Green', lon: -2.260, lat: 52.518, cat: 'ga' },
+      { icao: 'EGNX', name: 'East Midlands', lon: -1.328, lat: 52.831, cat: 'commercial' },
+      { icao: 'EGBG', name: 'Leicester', lon: -1.032, lat: 52.608, cat: 'ga' },
+      { icao: 'EGBN', name: 'Nottingham', lon: -1.079, lat: 52.920, cat: 'ga' },
+      { icao: 'EGBD', name: 'Derby', lon: -1.617, lat: 52.860, cat: 'ga' },
+      { icao: 'EGBM', name: 'Tatenhill', lon: -1.761, lat: 52.815, cat: 'ga' },
+      { icao: 'EGBW', name: 'Wellesbourne Mountford', lon: -1.614, lat: 52.192, cat: 'ga' },
+      { icao: 'EGBS', name: 'Shobdon', lon: -2.881, lat: 52.242, cat: 'ga' },
+      { icao: 'EGCV', name: 'Sleap', lon: -2.772, lat: 52.833, cat: 'ga' },
+      { icao: 'EGTC', name: 'Cranfield', lon: -0.617, lat: 52.072, cat: 'ga' },
+      { icao: 'EGLJ', name: 'Chalgrove', lon: -1.081, lat: 51.676, cat: 'ga' },
+      { icao: 'EGTK', name: 'Oxford / Kidlington', lon: -1.320, lat: 51.837, cat: 'ga' },
+      { icao: 'EGSH', name: 'Norwich', lon: 1.283, lat: 52.676, cat: 'commercial' },
+      { icao: 'EGSV', name: 'Old Buckenham', lon: 1.055, lat: 52.495, cat: 'ga' },
+      { icao: 'EGSM', name: 'Beccles', lon: 1.618, lat: 52.435, cat: 'ga' },
+      { icao: 'EGCL', name: 'Fenland', lon: -0.029, lat: 52.739, cat: 'ga' },
+      { icao: 'EGNW', name: 'Wickenby', lon: -0.349, lat: 53.306, cat: 'ga' },
+      { icao: 'EGNE', name: 'Retford / Gamston', lon: -0.951, lat: 53.281, cat: 'ga' },
+      { icao: 'EGNF', name: 'Netherthorpe', lon: -1.198, lat: 53.320, cat: 'ga' },
+      { icao: 'EGTH', name: 'Old Warden / Shuttleworth', lon: -0.319, lat: 52.089, cat: 'ga' },
+      { icao: 'EGCC', name: 'Manchester', lon: -2.275, lat: 53.354, cat: 'commercial' },
+      { icao: 'EGCB', name: 'Manchester Barton', lon: -2.390, lat: 53.472, cat: 'ga' },
+      { icao: 'EGGP', name: 'Liverpool', lon: -2.850, lat: 53.334, cat: 'commercial' },
+      { icao: 'EGNH', name: 'Blackpool', lon: -3.028, lat: 53.772, cat: 'ga' },
+      { icao: 'EGNL', name: 'Walney Island', lon: -3.264, lat: 54.131, cat: 'ga' },
+      { icao: 'EGNO', name: 'Warton', lon: -2.883, lat: 53.745, cat: 'commercial' },
+      { icao: 'EGNM', name: 'Leeds Bradford', lon: -1.661, lat: 53.866, cat: 'commercial' },
+      { icao: 'EGCM', name: 'Leeds East', lon: -1.201, lat: 53.834, cat: 'ga' },
+      { icao: 'EGCJ', name: 'Sherburn-in-Elmet', lon: -1.217, lat: 53.786, cat: 'ga' },
+      { icao: 'EGNJ', name: 'Humberside', lon: -0.351, lat: 53.574, cat: 'commercial' },
+      { icao: 'EGNT', name: 'Newcastle', lon: -1.692, lat: 55.037, cat: 'commercial' },
+      { icao: 'EGNV', name: 'Teesside', lon: -1.429, lat: 54.509, cat: 'commercial' },
+      { icao: 'EGNG', name: 'Bagby', lon: -1.292, lat: 54.198, cat: 'ga' },
+      { icao: 'EGNY', name: 'Beverley / Linley Hill', lon: -0.365, lat: 53.896, cat: 'ga' },
+      { icao: 'EGJJ', name: 'Jersey', lon: -2.196, lat: 49.208, cat: 'commercial' },
+      { icao: 'EGJB', name: 'Guernsey', lon: -2.602, lat: 49.435, cat: 'commercial' },
+      { icao: 'EGJA', name: 'Alderney', lon: -2.215, lat: 49.706, cat: 'ga' },
+      { icao: 'EGNS', name: 'Isle of Man', lon: -4.624, lat: 54.083, cat: 'commercial' },
+      // Scotland
+      { icao: 'EGPH', name: 'Edinburgh', lon: -3.372, lat: 55.950, cat: 'commercial' },
+      { icao: 'EGPF', name: 'Glasgow', lon: -4.433, lat: 55.872, cat: 'commercial' },
+      { icao: 'EGPK', name: 'Prestwick', lon: -4.587, lat: 55.509, cat: 'commercial' },
+      { icao: 'EGPD', name: 'Aberdeen', lon: -2.198, lat: 57.202, cat: 'commercial' },
+      { icao: 'EGPE', name: 'Inverness', lon: -4.048, lat: 57.542, cat: 'commercial' },
+      { icao: 'EGPN', name: 'Dundee', lon: -3.026, lat: 56.453, cat: 'ga' },
+      { icao: 'EGPT', name: 'Perth / Scone', lon: -3.372, lat: 56.439, cat: 'ga' },
+      { icao: 'EGPG', name: 'Cumbernauld', lon: -3.974, lat: 55.975, cat: 'ga' },
+      { icao: 'EGEO', name: 'Oban', lon: -5.400, lat: 56.464, cat: 'ga' },
+      { icao: 'EGEC', name: 'Campbeltown', lon: -5.686, lat: 55.437, cat: 'ga' },
+      { icao: 'EGPC', name: 'Wick', lon: -3.093, lat: 58.459, cat: 'ga' },
+      { icao: 'EGPR', name: 'Barra', lon: -7.443, lat: 57.023, cat: 'ga' },
+      { icao: 'EGPL', name: 'Benbecula', lon: -7.363, lat: 57.481, cat: 'ga' },
+      { icao: 'EGPI', name: 'Islay', lon: -6.257, lat: 55.682, cat: 'ga' },
+      { icao: 'EGPO', name: 'Stornoway', lon: -6.331, lat: 58.216, cat: 'commercial' },
+      { icao: 'EGPA', name: 'Kirkwall', lon: -2.905, lat: 58.958, cat: 'commercial' },
+      { icao: 'EGPB', name: 'Sumburgh', lon: -1.296, lat: 59.879, cat: 'commercial' },
+      // Wales & Northern Ireland
+      { icao: 'EGFF', name: 'Cardiff', lon: -3.343, lat: 51.397, cat: 'commercial' },
+      { icao: 'EGFH', name: 'Swansea', lon: -4.068, lat: 51.605, cat: 'ga' },
+      { icao: 'EGFE', name: 'Haverfordwest', lon: -4.961, lat: 51.833, cat: 'ga' },
+      { icao: 'EGFA', name: 'West Wales / Aberporth', lon: -4.559, lat: 52.115, cat: 'ga' },
+      { icao: 'EGCK', name: 'Caernarfon', lon: -4.337, lat: 53.101, cat: 'ga' },
+      { icao: 'EGNR', name: 'Hawarden / Chester', lon: -2.978, lat: 53.178, cat: 'ga' },
+      { icao: 'EGCW', name: 'Welshpool', lon: -3.153, lat: 52.629, cat: 'ga' },
+      { icao: 'EGAA', name: 'Belfast Intl', lon: -6.216, lat: 54.657, cat: 'commercial' },
+      { icao: 'EGAC', name: 'Belfast City', lon: -5.872, lat: 54.618, cat: 'commercial' },
+      { icao: 'EGAE', name: 'City of Derry', lon: -7.161, lat: 55.043, cat: 'commercial' },
+      { icao: 'EGAD', name: 'Newtownards', lon: -5.692, lat: 54.581, cat: 'ga' },
+      { icao: 'EGAB', name: 'Enniskillen', lon: -7.652, lat: 54.399, cat: 'ga' },
+
+      // --- FARM STRIPS & UNLICENSED GRASS STRIPS ---
+      { icao: 'STRP', name: 'Fairbank Farm (Antrobus, Cheshire)', lon: -2.533, lat: 53.314, cat: 'strip' },
+      { icao: 'STRP', name: 'Lymm Dam (Yew Tree Farm)', lon: -2.478, lat: 53.376, cat: 'strip' },
+      { icao: 'STRP', name: 'Marton (Fern Farm, Cheshire)', lon: -2.230, lat: 53.204, cat: 'strip' },
+      { icao: 'STRP', name: 'Egerton Green (Ivy Farm)', lon: -2.742, lat: 53.063, cat: 'strip' },
+      { icao: 'STRP', name: 'Worleston (Dairy House Farm)', lon: -2.548, lat: 53.105, cat: 'strip' },
+      { icao: 'STRP', name: 'Berrier (Lake District)', lon: -2.931, lat: 54.646, cat: 'strip' },
+      { icao: 'STRP', name: 'Damyns Hall (Essex)', lon: 0.258, lat: 51.529, cat: 'strip' },
+      { icao: 'STRP', name: 'Rayne Hall Farm (Essex)', lon: 0.517, lat: 51.874, cat: 'strip' },
+      { icao: 'STRP', name: 'Old Hay Farm (Kent)', lon: 0.391, lat: 51.148, cat: 'strip' },
+      { icao: 'STRP', name: 'Pent Farm (Kent)', lon: 1.074, lat: 51.095, cat: 'strip' },
+      { icao: 'STRP', name: 'Maypole Farm (Kent)', lon: 1.158, lat: 51.341, cat: 'strip' },
+      { icao: 'STRP', name: 'Jackrells Farm (W Sussex)', lon: -0.351, lat: 51.028, cat: 'strip' },
+      { icao: 'STRP', name: 'Clench Common (Wiltshire)', lon: -1.737, lat: 51.375, cat: 'strip' },
+      { icao: 'STRP', name: 'Farway Common (Devon)', lon: -3.149, lat: 50.761, cat: 'strip' },
+      { icao: 'STRP', name: 'Halwell (Devon)', lon: -3.694, lat: 50.349, cat: 'strip' },
+      { icao: 'STRP', name: 'Eggesford (Devon)', lon: -3.867, lat: 50.893, cat: 'strip' },
+      { icao: 'STRP', name: 'Bidford (Warwickshire)', lon: -1.838, lat: 52.164, cat: 'strip' },
+      { icao: 'STRP', name: 'Debdale Farm (Leics)', lon: -0.961, lat: 52.813, cat: 'strip' },
+      { icao: 'STRP', name: 'Croft Farm (Defford)', lon: -2.148, lat: 52.100, cat: 'strip' },
+      { icao: 'STRP', name: 'Breighton (Yorkshire)', lon: -0.916, lat: 53.796, cat: 'strip' },
+      { icao: 'STRP', name: 'High Flatts Farm (Chester-le-Street)', lon: -1.592, lat: 54.855, cat: 'strip' },
+      { icao: 'STRP', name: 'Chirk (Welsh Border)', lon: -3.059, lat: 52.931, cat: 'strip' },
+      { icao: 'STRP', name: 'Lleweni Parc (Denbighshire)', lon: -3.391, lat: 53.204, cat: 'strip' },
+      { icao: 'STRP', name: 'Balado (Perth & Kinross)', lon: -3.449, lat: 56.208, cat: 'strip' }
     ];
 
     // =========================================================================
@@ -427,8 +549,45 @@
       const t = Math.max(0, Math.min(1, ((px-ax)*dx + (py-ay)*dy) / lenSq));
       return Math.hypot(px-(ax+t*dx), py-(ay+t*dy));
     }
+    function segsIntersect(a, b, c, d) {
+      const ccw = (p1, p2, p3) => (p3[1] - p1[1]) * (p2[0] - p1[0]) > (p2[1] - p1[1]) * (p3[0] - p1[0]);
+      return ccw(a, c, d) !== ccw(b, c, d) && ccw(a, b, c) !== ccw(a, b, d);
+    }
+    function pointInRing(pt, ring) {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+        const intersect = ((yi > pt[1]) !== (yj > pt[1])) && (pt[0] < (xj - xi) * (pt[1] - yi) / ((yj - yi) || 1e-12) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+    function segmentHitsRing(a, b, ring) {
+      if (!ring || ring.length < 3) return false;
+      if (pointInRing(a, ring) || pointInRing(b, ring)) return true;
+      for (let i = 0; i < ring.length - 1; i++) {
+        if (segsIntersect(a, b, ring[i], ring[i + 1])) return true;
+      }
+      return false;
+    }
+    function activeGeoZones() {
+      const el = document.getElementById('useGeoAirspace');
+      const useGeo = el ? el.checked : true;
+      return (useGeo && typeof geoZonesNormalized !== 'undefined' && geoZonesNormalized.length > 0) ? geoZonesNormalized : null;
+    }
     function legConflicts(a, b, altFt) {
+      const gz = activeGeoZones();
+      if (gz) {
+        return gz.filter(z => z.type !== 'controlled' && altFt >= z.floorFt && altFt <= z.ceilFt && z.rings.some(r => segmentHitsRing(a, b, r)));
+      }
       return AIRSPACES.filter(z => z.type !== 'controlled' && altFt >= z.floorFt && altFt <= z.ceilFt && pointToSegmentDistNM(z.center, a, b) < z.radiusNM);
+    }
+    function legControlled(a, b, altFt) {
+      const gz = activeGeoZones();
+      if (gz) {
+        return gz.filter(z => z.type === 'controlled' && altFt >= z.floorFt && altFt <= z.ceilFt && z.rings.some(r => segmentHitsRing(a, b, r)));
+      }
+      return AIRSPACES.filter(z => z.type === 'controlled' && altFt <= z.ceilFt && pointToSegmentDistNM(z.center, a, b) < z.radiusNM);
     }
     function buildActiveRoute(userPts, altFt, autoAvoid) {
       const pts = userPts.map(p => ({ coord: p, auto: false }));
@@ -600,9 +759,38 @@
         }
       }
 
-      // Airspaces
+      // Airspaces (GeoJSON polygons if loaded, else built-in demo circles)
       const showLabels = document.getElementById('showLabels').checked;
-      AIRSPACES.forEach(z => {
+      const useGeoDraw = document.getElementById('useGeoAirspace')?.checked ?? true;
+      if (useGeoDraw && geoAirspaceFeatures.length > 0) {
+        geoAirspaceFeatures.forEach(f => {
+          const p = f.properties || {};
+          const geom = f.geometry || {};
+          if (!geom.coordinates) return;
+          const t = (p.type || p.class || '').toLowerCase();
+          const isProh = t.includes('prohibited') || t === 'p' || t === 'r';
+          const isRest = t.includes('restricted') || t.includes('danger') || t === 'd';
+          const fill = isProh ? 'rgba(239,68,68,0.22)' : isRest ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.12)';
+          const stroke = isProh ? '#ef4444' : isRest ? '#f59e0b' : '#38bdf8';
+          const polys = geom.type === 'Polygon' ? [geom.coordinates] : (geom.type === 'MultiPolygon' ? geom.coordinates : []);
+          polys.forEach(poly => {
+            if (poly[0] && poly[0].length >= 3) {
+              ctx.save();
+              ctx.setLineDash([5, 4]);
+              drawPoly(poly[0], fill, stroke, 1.6);
+              ctx.restore();
+              if (showLabels && (p.id || p.name)) {
+                const mid = poly[0][0];
+                const [cx, cy] = llToScreen(mid[0], mid[1]);
+                ctx.fillStyle = stroke;
+                ctx.font = 'bold 9px system-ui, sans-serif';
+                ctx.fillText(p.id || p.name, cx + 4, cy);
+              }
+            }
+          });
+        });
+      }
+      if (!useGeoDraw || geoAirspaceFeatures.length === 0) AIRSPACES.forEach(z => {
         const ring = [];
         for (let i = 0; i <= 40; i++) ring.push(destination(z.center, (i/40)*360, z.radiusNM));
         const fill = z.type === 'prohibited' ? 'rgba(239,68,68,0.22)' : z.type === 'restricted' ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.12)';
@@ -621,17 +809,26 @@
         }
       });
 
-      // UK Airfields
+      // UK Airfields & Farm Strips (category filtered)
       if (document.getElementById('showAirfields').checked) {
-        ctx.font = 'bold 10px system-ui, sans-serif';
+        const showGA = document.getElementById('catGA')?.checked ?? true;
+        const showComm = document.getElementById('catComm')?.checked ?? true;
+        const showStrip = document.getElementById('catStrip')?.checked ?? true;
+        ctx.font = 'bold 9.5px system-ui, sans-serif';
         AIRFIELDS.forEach(af => {
+          const cat = af.cat || 'ga';
+          if (cat === 'ga' && !showGA) return;
+          if (cat === 'commercial' && !showComm) return;
+          if (cat === 'strip' && !showStrip) return;
           const [x, y] = llToScreen(af.lon, af.lat);
           if (x < -40 || x > w + 40 || y < -20 || y > h + 20) return;
-          ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2);
-          ctx.fillStyle = '#38bdf8'; ctx.fill();
-          ctx.strokeStyle = '#070d16'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.beginPath(); ctx.arc(x, y, cat === 'strip' ? 3.5 : 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = cat === 'strip' ? '#22c55e' : (cat === 'commercial' ? '#f59e0b' : '#38bdf8');
+          ctx.fill();
+          ctx.strokeStyle = '#070d16'; ctx.lineWidth = 1.3; ctx.stroke();
           ctx.fillStyle = providerKey === 'carto_light' ? '#0f172a' : '#e2e8f0';
-          ctx.fillText(af.icao, x + 7, y + 3.5);
+          const lbl = cat === 'strip' ? af.name.split(' (')[0] : af.icao;
+          ctx.fillText(lbl, x + 6, y + 3);
         });
       }
 
@@ -807,7 +1004,7 @@
         totalNM += nm;
         fuelRem -= legFuel;
         const hits = legConflicts(a, b, altFt);
-        const ctrl = AIRSPACES.filter(z => z.type === 'controlled' && altFt <= z.ceilFt && pointToSegmentDistNM(z.center, a, b) < z.radiusNM);
+        const ctrl = legControlled(a, b, altFt);
 
         let color = '#22c55e', status = 'OK';
         if (fuelRem < reserveL) {
@@ -1048,7 +1245,7 @@
       drawAll();
     });
     document.getElementById('craft').addEventListener('change', e => loadPreset(e.target.value));
-    ['autoAvoid','showAirfields','showGrid','showLabels'].forEach(id =>
+    ['autoAvoid','showAirfields','catGA','catComm','catStrip','showGrid','showLabels'].forEach(id =>
       document.getElementById(id).addEventListener('change', computeAndDraw)
     );
     ['tas','ceil','burn','maxFuel','emptyWt','mtow','crewWt','paxWt','bagWt','fuelLoad','alt','wind','reserveMin']
@@ -1092,8 +1289,8 @@
     let selectedStops = ['EGLM', 'EGPH'];
     let stopStartTimes = ['09:00', '09:00'];
 
-    function findAirfield(icao) {
-      return AIRFIELDS.find(a => a.icao === icao);
+    function findAirfield(key) {
+      return AIRFIELDS.find(a => a.icao === key || a.name === key);
     }
 
     function applyAirfieldStops() {
@@ -1127,11 +1324,16 @@
         badge.textContent = String(idx + 1);
 
         const sel = document.createElement('select');
-        AIRFIELDS.forEach(af => {
+        const q = (document.getElementById('afSearch')?.value || '').trim().toLowerCase();
+        AIRFIELDS.filter(af => {
+          if (!q || af.icao === icao || af.name === icao) return true;
+          return (`${af.icao} ${af.name}`).toLowerCase().includes(q);
+        }).forEach(af => {
           const opt = document.createElement('option');
-          opt.value = af.icao;
-          opt.textContent = `${af.icao} — ${af.name}`;
-          if (af.icao === icao) opt.selected = true;
+          opt.value = af.icao === 'STRP' ? af.name : af.icao;
+          const tag = af.cat === 'strip' ? 'STRIP' : (af.cat === 'commercial' ? 'MAJ' : 'GA');
+          opt.textContent = `[${tag}] ${af.icao === 'STRP' ? af.name : af.icao + ' — ' + af.name}`;
+          if (opt.value === icao || af.icao === icao) opt.selected = true;
           sel.appendChild(opt);
         });
         sel.addEventListener('change', (e) => {
@@ -1406,9 +1608,115 @@
       });
     }
 
+    document.getElementById('afSearch').addEventListener('input', renderStopsBuilder);
+
+    // =========================================================================
+    // 9. ASSELECT / REPO GEOJSON AIRSPACE LOADER
+    // =========================================================================
+    let geoAirspaceFeatures = [];
+    let geoZonesNormalized = [];
+
+    function parseAltToFt(val, fallback) {
+      if (typeof val === 'number' && Number.isFinite(val)) return val;
+      const s = String(val || '').trim().toUpperCase();
+      if (!s || s === 'SFC' || s === 'GND' || s === 'SURFACE') return 0;
+      const fl = s.match(/FL\s*(\d+)/);
+      if (fl) return parseInt(fl[1], 10) * 100;
+      const ft = s.match(/(\d+)\s*FT?/);
+      if (ft) return parseInt(ft[1], 10);
+      return fallback;
+    }
+
+    function normalizeGeoZones(features) {
+      const zones = [];
+      features.forEach((f, idx) => {
+        const p = f.properties || {};
+        const geom = f.geometry || {};
+        if (!geom.coordinates) return;
+        const polys = geom.type === 'Polygon' ? [geom.coordinates] : (geom.type === 'MultiPolygon' ? geom.coordinates : []);
+        const rings = polys.map(poly => poly[0]).filter(r => Array.isArray(r) && r.length >= 3);
+        if (!rings.length) return;
+        let sumLon = 0, sumLat = 0, cnt = 0;
+        rings[0].forEach(c => { sumLon += c[0]; sumLat += c[1]; cnt++; });
+        const center = [sumLon / cnt, sumLat / cnt];
+        let maxR = 1;
+        rings[0].forEach(c => { const d = distNM(center, c); if (d > maxR) maxR = d; });
+        const t = String(p.type || p.class || '').toLowerCase();
+        const type = (t.includes('prohibited') || t === 'p' || t === 'r') ? 'prohibited'
+                   : (t.includes('restricted') || t.includes('danger') || t === 'd') ? 'restricted'
+                   : 'controlled';
+        const floorFt = parseAltToFt(p.floorFt ?? p.lower ?? p.base, 0);
+        const ceilFt = parseAltToFt(p.ceilFt ?? p.upper ?? p.top, 60000);
+        zones.push({
+          id: p.id || p.name || `AS-${idx + 1}`,
+          name: p.name || p.id || 'Airspace',
+          type, floorFt, ceilFt, center, radiusNM: maxR, rings
+        });
+      });
+      return zones;
+    }
+
+    function applyGeoJSON(data, sourceLabel) {
+      const feats = (data && Array.isArray(data.features)) ? data.features : [];
+      geoAirspaceFeatures = feats;
+      geoZonesNormalized = normalizeGeoZones(feats);
+      const st = document.getElementById('geoStatus');
+      const useGeo = document.getElementById('useGeoAirspace')?.checked ?? true;
+      if (st) {
+        st.textContent = useGeo
+          ? `Active: ${geoZonesNormalized.length} GeoJSON zones (${sourceLabel}).`
+          : `Loaded ${geoZonesNormalized.length} GeoJSON zones (toggle OFF — using built-in circles).`;
+      }
+      computeAndDraw();
+    }
+
+    async function syncRepoGeoJSON() {
+      const st = document.getElementById('geoStatus');
+      try {
+        st.textContent = 'Fetching ./airspace.geojson…';
+        const resp = await fetch('./airspace.geojson');
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        applyGeoJSON(data, 'repo airspace.geojson');
+      } catch (err) {
+        st.textContent = `GeoJSON unavailable (${err.message}) — falling back to built-in circles.`;
+        computeAndDraw();
+      }
+    }
+
+    document.getElementById('useGeoAirspace').addEventListener('change', (e) => {
+      const st = document.getElementById('geoStatus');
+      if (e.target.checked) {
+        if (geoZonesNormalized.length > 0) {
+          st.textContent = `Active: ${geoZonesNormalized.length} GeoJSON zones.`;
+          computeAndDraw();
+        } else {
+          syncRepoGeoJSON();
+        }
+      } else {
+        st.textContent = 'GeoJSON OFF — using built-in demo circles for map & rerouting.';
+        computeAndDraw();
+      }
+    });
+    document.getElementById('syncGeoBtn').addEventListener('click', syncRepoGeoJSON);
+    document.getElementById('uploadGeoInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          applyGeoJSON(JSON.parse(String(reader.result)), file.name);
+        } catch (err) {
+          document.getElementById('geoStatus').textContent = `Invalid GeoJSON: ${err.message}`;
+        }
+      };
+      reader.readAsText(file);
+    });
+
     window.addEventListener('resize', resizeCanvas);
     loadPreset('sportstar');
     resizeCanvas();
+    syncRepoGeoJSON();
   </script>
 </body>
 </html>
