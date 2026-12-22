@@ -257,7 +257,7 @@
 <body>
   <aside id="sidePanel">
     <div>
-      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge" id="appVersionBadge">Beta v3 · PWA</span></span></h1>
+      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge" id="appVersionBadge">Beta v4 · PWA</span></span></h1>
       <div class="sub">Beta flight planning tool — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
     </div>
 
@@ -294,7 +294,7 @@
         <button id="syncGeoBtn" type="button" style="min-height:28px; padding:4px 6px; font-size:11px;">Reload GeoJSON</button>
       </div>
       <label style="margin:2px 0 0; display:flex; align-items:center; justify-content:center; min-height:28px; padding:4px 6px; font-size:11px; background:#19283c; border:1px solid var(--border); border-radius:6px; cursor:pointer; color:var(--text); font-weight:600;">
-        Upload Custom GeoJSON (.geojson / .json)<input id="uploadGeoInput" type="file" accept=".geojson,.json" style="display:none;" />
+        Upload NATS AIXM XML / GeoJSON<input id="uploadGeoInput" type="file" accept=".xml,.geojson,.json" style="display:none;" />
       </label>
       <div id="geoStatus" class="sub">Airspace: Auto-loading ./airspace.geojson…</div>
     </div>
@@ -509,6 +509,7 @@
     const loadedSources = {
       airspaceSource: 'Not loaded yet',
       airspaceCount: 0,
+      airacDate: '—',
       tileProvider: 'osm',
       gpsState: 'Off'
     };
@@ -577,7 +578,7 @@
           <h3>Active Data Sources &amp; JSON / GeoJSON Files</h3>
           <div class="info-kv">
             <div class="k">Airspace Mode</div><div class="v">${useGeo && geoCount > 0 ? 'GeoJSON Polygons (Active)' : 'Built-in Demo Circles (Fallback)'}</div>
-            <div class="k">GeoJSON Source</div><div class="v">${loadedSources.airspaceSource} (${geoCount} normalized zones)</div>
+            <div class="k">Airspace Source</div><div class="v">${loadedSources.airspaceSource} (${geoCount} zones · AIRAC ${loadedSources.airacDate})</div>
             <div class="k">Map Tile Layer</div><div class="v">${tileName}</div>
             <div class="k">Built-in Airfields</div><div class="v">${totalAF} UK airfields, major airports &amp; farm strips</div>
             <div class="k">Built-in Fallback Zones</div><div class="v">${typeof AIRSPACES !== 'undefined' ? AIRSPACES.length : 0} demo circles (EG P101, EG D133, EG R313, EG D201, EG D323, MAN TMA, BHX CTR, EDI CTR)</div>
@@ -2003,16 +2004,108 @@
       }
     });
     document.getElementById('syncGeoBtn').addEventListener('click', syncRepoGeoJSON);
+    // =========================================================================
+    // 9B. NATS UK AIXM 5.1 XML PARSER (Client-side upload or ./airspace.xml)
+    // =========================================================================
+    function parseNatsAixmXml(xmlText, sourceLabel) {
+      const doc = new DOMParser().parseFromString(String(xmlText || ''), 'application/xml');
+      const parseErr = doc.querySelector('parsererror');
+      if (parseErr) throw new Error('Invalid XML syntax');
+
+      const airacMatch = String(sourceLabel || '').match(/(\d{4})[-_]?(\d{2})[-_]?(\d{2})/);
+      const airacDate = airacMatch ? `${airacMatch[1]}-${airacMatch[2]}-${airacMatch[3]}` : 'unknown';
+
+      const getLocal = (el) => el.localName || el.nodeName.split(':').pop();
+      const parseLimit = (val, uom, fallback) => {
+        const s = String(val || '').trim().toUpperCase();
+        if (!s || s === 'SFC' || s === 'GND' || s === 'SURFACE' || s === '0') return 0;
+        if (s === 'UNL' || s === 'UNLIMITED') return 60000;
+        const m = s.match(/(-?\d+(?:\.\d+)?)/);
+        if (!m) return fallback;
+        const num = parseFloat(m[1]);
+        const u = String(uom || '').trim().toUpperCase();
+        if (u === 'FL' || s.startsWith('FL')) return Math.round(num * 100);
+        if (u === 'M' || u === 'METERS' || u === 'METRES') return Math.round(num * 3.28084);
+        return Math.round(num);
+      };
+
+      const features = [];
+      const slices = Array.from(doc.getElementsByTagName('*')).filter(el => getLocal(el) === 'AirspaceTimeSlice');
+      slices.forEach((ts, idx) => {
+        let designator = '', name = '', asType = '', floorFt = 0, ceilFt = 60000;
+        const rings = [];
+        Array.from(ts.children).forEach(ch => {
+          const ln = getLocal(ch);
+          if (ln === 'designator' && ch.textContent) designator = ch.textContent.trim();
+          else if (ln === 'name' && ch.textContent) name = ch.textContent.trim();
+          else if (ln === 'type' && ch.textContent) asType = ch.textContent.trim();
+          else if (ln === 'geometryComponent') {
+            Array.from(ch.getElementsByTagName('*')).forEach(sub => {
+              const sln = getLocal(sub);
+              if (sln === 'lowerLimit' && sub.textContent) floorFt = parseLimit(sub.textContent, sub.getAttribute('uom'), 0);
+              else if (sln === 'upperLimit' && sub.textContent) ceilFt = parseLimit(sub.textContent, sub.getAttribute('uom'), 60000);
+              else if (sln === 'posList' && sub.textContent) {
+                const nums = sub.textContent.trim().split(/\s+/).map(Number).filter(Number.isFinite);
+                if (nums.length >= 6 && nums.length % 2 === 0) {
+                  const ring = [];
+                  for (let i = 0; i < nums.length; i += 2) {
+                    // EPSG:4326 in AIXM 5.1 is lat lon -> GeoJSON [lon, lat]
+                    ring.push([Number(nums[i + 1].toFixed(5)), Number(nums[i].toFixed(5))]);
+                  }
+                  if (ring.length >= 3) {
+                    if (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1]) {
+                      ring.push([ring[0][0], ring[0][1]]);
+                    }
+                    rings.push(ring);
+                  }
+                }
+              }
+            });
+          }
+        });
+        if (!rings.length) return;
+        const t = asType.toUpperCase();
+        const d = designator.toUpperCase();
+        const n = name.toUpperCase();
+        const type = (t === 'P' || d.startsWith('EG P') || n.includes('PROHIBITED')) ? 'prohibited'
+          : (t === 'R' || t === 'D' || d.startsWith('EG R') || d.startsWith('EG D') || n.includes('RESTRICTED') || n.includes('DANGER') || n.includes('FRZ')) ? 'restricted'
+          : 'controlled';
+        features.push({
+          type: 'Feature',
+          properties: {
+            id: designator || name || `AS-${idx + 1}`,
+            name: name || designator || 'UK Airspace',
+            type, floorFt, ceilFt, source: 'NATS UK AIXM 5.1', airac: airacDate
+          },
+          geometry: rings.length === 1
+            ? { type: 'Polygon', coordinates: [rings[0]] }
+            : { type: 'MultiPolygon', coordinates: rings.map(r => [r]) }
+        });
+      });
+
+      loadedSources.airacDate = airacDate;
+      return { type: 'FeatureCollection', metadata: { airacEffectiveDate: airacDate, source: sourceLabel }, features };
+    }
+
     document.getElementById('uploadGeoInput').addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          applyGeoJSON(JSON.parse(String(reader.result)), file.name);
+          const text = String(reader.result || '');
+          const isXml = file.name.toLowerCase().endsWith('.xml') || text.trimStart().startsWith('<');
+          if (isXml) {
+            const geo = parseNatsAixmXml(text, file.name);
+            applyGeoJSON(geo, `NATS AIXM XML (${file.name})`);
+          } else {
+            const parsed = JSON.parse(text);
+            loadedSources.airacDate = parsed?.metadata?.airacEffectiveDate || '—';
+            applyGeoJSON(parsed, file.name);
+          }
         } catch (err) {
-          document.getElementById('geoStatus').textContent = `Invalid GeoJSON: ${err.message}`;
-          logAppError('GEOJSON', `Invalid uploaded GeoJSON (${file.name}): ${err.message}`);
+          document.getElementById('geoStatus').textContent = `Invalid airspace file: ${err.message}`;
+          logAppError('AIRSPACE', `Invalid uploaded file (${file.name}): ${err.message}`);
         }
       };
       reader.readAsText(file);
