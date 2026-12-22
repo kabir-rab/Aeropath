@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>AeroPath UK — CAA VFR Prototype (v12)</title>
+  <title>AeroPath UK — CAA VFR Beta</title>
   <style>
     :root {
       --bg: #070d16; --panel: #101824; --card: #0b121c; --border: #243347;
@@ -206,12 +206,19 @@
     .info-kv .v { color: var(--text); word-break: break-word; }
 
   </style>
+  <meta name="theme-color" content="#070d16" />
+  <meta name="apple-mobile-web-app-title" content="AeroPath UK" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png" />
 </head>
 <body>
   <aside id="sidePanel">
     <div>
-      <h1>AeroPath UK <span class="badge">v12 · GeoJSON Airspace</span></h1>
-      <div class="sub">Planning prototype only — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
+      <h1>AeroPath UK <span class="badge">Beta · PWA</span></h1>
+      <div class="sub">Beta flight planning tool — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
     </div>
 
     <div class="section">
@@ -498,8 +505,8 @@
         <div class="info-group">
           <h3>UK Authority &amp; Disclaimer</h3>
           <div class="info-kv">
-            <div class="k">Authority Reference</div><div class="v">UK CAA VFR planning prototype (NATS/CAA AIS &amp; NOTAMs are the official authoritative sources)</div>
-            <div class="k">Operational Use</div><div class="v">For planning/prototyping only — never use as sole navigation reference in flight</div>
+            <div class="k">Authority Reference</div><div class="v">UK CAA VFR planning beta (NATS/CAA AIS &amp; NOTAMs are the official authoritative sources)</div>
+            <div class="k">Operational Use</div><div class="v">For beta planning only — never use as sole navigation reference in flight</div>
             <div class="k">Map Imagery</div><div class="v">OpenStreetMap / CartoDB standard web Mercator tiles (cached locally when triggered)</div>
           </div>
         </div>
@@ -1956,6 +1963,14 @@
     loadPreset('sportstar');
     resizeCanvas();
     syncRepoGeoJSON();
+
+    // Register PWA Service Worker (HTTPS / localhost)
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .catch((err) => logAppError('PWA', `Service worker registration failed: ${err.message}`));
+      });
+    }
   </script>
 </body>
 </html>
