@@ -205,6 +205,27 @@
     .info-kv .k { color: var(--muted); font-weight: 600; }
     .info-kv .v { color: var(--text); word-break: break-word; }
 
+
+    /* Mobile PWA Install Icon Button & Modal */
+    .install-icon-btn {
+      display: none;
+      width: 38px; height: 38px; padding: 0; font-size: 16px;
+      background: linear-gradient(180deg, #0ea5e9, #0284c7);
+      border: 1px solid #7dd3fc; border-radius: 8px;
+      color: #fff; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.45);
+    }
+    .install-icon-btn.visible { display: flex; }
+    .aside-install-btn {
+      display: none;
+      width: auto; min-height: 30px; padding: 4px 10px; font-size: 11.5px;
+      border-radius: 99px; background: #0284c7; border: 1px solid #7dd3fc;
+      color: #fff; align-items: center; gap: 5px;
+    }
+    .aside-install-btn.visible { display: inline-flex; }
+    @media (min-width: 821px) {
+      .install-icon-btn.visible, .aside-install-btn.visible { display: none !important; }
+    }
   </style>
   <meta name="theme-color" content="#070d16" />
   <meta name="apple-mobile-web-app-title" content="AeroPath UK" />
@@ -217,7 +238,7 @@
 <body>
   <aside id="sidePanel">
     <div>
-      <h1>AeroPath UK <span class="badge">Beta · PWA</span></h1>
+      <h1>AeroPath UK <span style="display:inline-flex;align-items:center;gap:6px;"><button id="asideInstallBtn" class="aside-install-btn" type="button" title="Install App" aria-label="Install App">⬇ Get App</button><span class="badge">Beta · PWA</span></span></h1>
       <div class="sub">Beta flight planning tool — always check official NATS/CAA AIS &amp; NOTAMs before flight.</div>
     </div>
 
@@ -384,6 +405,7 @@
       <button id="resetView" title="Reset UK view" style="font-size:11px;">UK</button>
       <button id="infoBtn" class="icon-btn" type="button" title="System Info &amp; Data Sources">i</button>
       <button id="errConsoleBtn" class="icon-btn" type="button" title="Error Console">⚠<span id="errCountBadge" class="err-count-badge">0</span></button>
+      <button id="installAppBtn" class="install-icon-btn" type="button" title="Install / Get App" aria-label="Install App">⬇</button>
     </div>
     <div id="cursorPos" class="map-status">53.600°N, 2.200°W</div>
   </div>
@@ -417,6 +439,32 @@
         </div>
       </div>
       <div id="infoBody" class="modal-body"></div>
+    </div>
+  </div>
+
+
+  <!-- PWA Install Guide Modal -->
+  <div id="installModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Install AeroPath UK">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>⬇ Install AeroPath UK Beta</span>
+        <div class="modal-head-actions">
+          <button id="installCloseBtn" type="button">Close</button>
+        </div>
+      </div>
+      <div id="installBody" class="modal-body">
+        <div class="info-group">
+          <h3>Add to Your Mobile Home Screen</h3>
+          <div class="info-kv">
+            <div class="k">iPhone / iPad (Safari)</div>
+            <div class="v">Tap <strong>Share</strong> (square with arrow or menu) → <strong>Add to Home Screen</strong> → <strong>Add</strong>.</div>
+            <div class="k">Android (Chrome)</div>
+            <div class="v">Tap the browser menu (⋮) → <strong>Install app</strong> or <strong>Add to Home screen</strong>.</div>
+            <div class="k">Offline Ready</div>
+            <div class="v">Caches the app shell, icons, and <code>airspace.geojson</code> for quick beta access.</div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1971,6 +2019,72 @@
           .catch((err) => logAppError('PWA', `Service worker registration failed: ${err.message}`));
       });
     }
+
+    // =========================================================================
+    // 10. MOBILE PWA INSTALL PROMPT & ICON VISIBILITY
+    // =========================================================================
+    (function initMobilePwaInstall() {
+      let deferredInstallPrompt = null;
+      const mapInstallBtn = document.getElementById('installAppBtn');
+      const asideInstallBtn = document.getElementById('asideInstallBtn');
+      const installModal = document.getElementById('installModal');
+      const installCloseBtn = document.getElementById('installCloseBtn');
+
+      const isStandalone = () =>
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches ||
+        window.navigator.standalone === true;
+
+      const isMobileViewport = () => window.matchMedia('(max-width: 820px)').matches;
+      const isIosDevice = () => /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+
+      function syncInstallButtons() {
+        const canShow = !isStandalone() && isMobileViewport() && (Boolean(deferredInstallPrompt) || isIosDevice());
+        [mapInstallBtn, asideInstallBtn].forEach((btn) => {
+          if (!btn) return;
+          btn.classList.toggle('visible', canShow);
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        syncInstallButtons();
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        syncInstallButtons();
+      });
+
+      window.matchMedia('(display-mode: standalone)').addEventListener?.('change', syncInstallButtons);
+      window.addEventListener('resize', syncInstallButtons);
+
+      async function triggerInstall() {
+        if (deferredInstallPrompt) {
+          const promptEvent = deferredInstallPrompt;
+          deferredInstallPrompt = null;
+          syncInstallButtons();
+          try {
+            await promptEvent.prompt();
+            await promptEvent.userChoice;
+          } catch (err) {
+            logAppError('PWA', `Install prompt error: ${err.message}`);
+          }
+          return;
+        }
+        if (installModal) installModal.classList.add('open');
+      }
+
+      mapInstallBtn?.addEventListener('click', triggerInstall);
+      asideInstallBtn?.addEventListener('click', triggerInstall);
+      installCloseBtn?.addEventListener('click', () => installModal?.classList.remove('open'));
+      installModal?.addEventListener('click', (e) => {
+        if (e.target === installModal) installModal.classList.remove('open');
+      });
+
+      syncInstallButtons();
+    })();
   </script>
 </body>
 </html>

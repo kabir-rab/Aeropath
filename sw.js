@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'aeropath-beta-v1';
+const CACHE_VERSION = 'aeropath-beta-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
