@@ -138,6 +138,73 @@
       .map-status { bottom: calc(14px + env(safe-area-inset-bottom)); }
       .map-pill { font-size: 10px; padding: 5px 8px; }
     }
+  
+    /* Error Console & System Info Badges + Modals */
+    .icon-btn {
+      width: 38px; height: 38px; padding: 0; font-size: 16px;
+      background: rgba(16,24,36,.92); border: 1px solid var(--border);
+      border-radius: 8px; position: relative; display: flex;
+      align-items: center; justify-content: center; color: var(--text);
+    }
+    .icon-btn.has-error {
+      border-color: #ef4444; background: rgba(127,29,29,.92); color: #fecaca;
+      animation: errPulse 2s infinite;
+    }
+    .err-count-badge {
+      position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px;
+      padding: 0 4px; border-radius: 99px; background: #ef4444; color: #fff;
+      font-size: 10px; font-weight: 700; display: none; align-items: center;
+      justify-content: center; border: 1px solid #070d16;
+    }
+    .icon-btn.has-error .err-count-badge { display: flex; }
+    @keyframes errPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,.55); }
+      50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); }
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2,6,23,.72);
+      backdrop-filter: blur(4px); z-index: 50; display: none;
+      align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: min(680px, 100%); max-height: 82dvh; display: flex; flex-direction: column;
+      background: #0f1723; border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: 0 18px 50px rgba(0,0,0,.65); overflow: hidden;
+    }
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 14px; background: #101824; border-bottom: 1px solid var(--border);
+      font-size: 13px; font-weight: 700;
+    }
+    .modal-head-actions { display: flex; gap: 6px; align-items: center; }
+    .modal-head button {
+      width: auto; min-height: 28px; padding: 4px 10px; font-size: 11px;
+    }
+    .modal-body {
+      padding: 12px 14px; overflow-y: auto; font-size: 12px; line-height: 1.45;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .err-item {
+      background: rgba(239,68,68,.10); border: 1px solid rgba(239,68,68,.35);
+      border-radius: 6px; padding: 7px 9px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; word-break: break-word;
+    }
+    .err-item .err-meta {
+      display: flex; justify-content: space-between; color: #fca5a5;
+      font-weight: 700; margin-bottom: 3px; font-size: 10px;
+    }
+    .info-group {
+      background: #0b121c; border: 1px solid var(--border); border-radius: 7px; padding: 9px 11px;
+    }
+    .info-group h3 {
+      margin: 0 0 5px; font-size: 11px; text-transform: uppercase;
+      letter-spacing: .05em; color: #7dd3fc;
+    }
+    .info-kv { display: grid; grid-template-columns: 150px 1fr; gap: 4px 10px; font-size: 11.5px; }
+    .info-kv .k { color: var(--muted); font-weight: 600; }
+    .info-kv .v { color: var(--text); word-break: break-word; }
+
   </style>
 </head>
 <body>
@@ -308,13 +375,155 @@
       <button id="zoomIn" title="Zoom in">+</button>
       <button id="zoomOut" title="Zoom out">−</button>
       <button id="resetView" title="Reset UK view" style="font-size:11px;">UK</button>
+      <button id="infoBtn" class="icon-btn" type="button" title="System Info &amp; Data Sources">i</button>
+      <button id="errConsoleBtn" class="icon-btn" type="button" title="Error Console">⚠<span id="errCountBadge" class="err-count-badge">0</span></button>
     </div>
     <div id="cursorPos" class="map-status">53.600°N, 2.200°W</div>
   </div>
 
   <button id="sheetToggle" type="button">☰ Plan &amp; Stats</button>
 
+
+  <!-- Error Console Modal -->
+  <div id="errModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Error Console">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>⚠ System Error Console</span>
+        <div class="modal-head-actions">
+          <button id="errClearBtn" type="button">Clear</button>
+          <button id="errCloseBtn" type="button">Close</button>
+        </div>
+      </div>
+      <div id="errList" class="modal-body">
+        <div class="sub">No errors logged in this session.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- System Info & Data Sources Modal -->
+  <div id="infoModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="System Information">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>ℹ AeroPath UK — Data Sources, Rules &amp; Configuration</span>
+        <div class="modal-head-actions">
+          <button id="infoCloseBtn" type="button">Close</button>
+        </div>
+      </div>
+      <div id="infoBody" class="modal-body"></div>
+    </div>
+  </div>
+
   <script>
+    // =========================================================================
+    // 0. ERROR CONSOLE & SYSTEM INFO REGISTRY
+    // =========================================================================
+    const appErrors = [];
+    const loadedSources = {
+      airspaceSource: 'Not loaded yet',
+      airspaceCount: 0,
+      tileProvider: 'osm',
+      gpsState: 'Off'
+    };
+
+    function logAppError(category, message) {
+      const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
+      const msg = String(message || 'Unknown error');
+      // Deduplicate identical consecutive spam (e.g., repeated tile errors)
+      const last = appErrors[0];
+      if (last && last.category === category && last.message === msg) {
+        last.count = (last.count || 1) + 1;
+        last.time = time;
+      } else {
+        appErrors.unshift({ time, category, message: msg, count: 1 });
+        if (appErrors.length > 100) appErrors.pop();
+      }
+      renderErrorConsole();
+    }
+
+    function renderErrorConsole() {
+      const btn = document.getElementById('errConsoleBtn');
+      const badge = document.getElementById('errCountBadge');
+      const list = document.getElementById('errList');
+      const totalCount = appErrors.reduce((s, e) => s + (e.count || 1), 0);
+      if (btn && badge) {
+        btn.classList.toggle('has-error', appErrors.length > 0);
+        badge.textContent = totalCount > 99 ? '99+' : String(totalCount);
+      }
+      if (!list) return;
+      if (appErrors.length === 0) {
+        list.innerHTML = '<div class="sub">No errors logged in this session.</div>';
+        return;
+      }
+      list.innerHTML = appErrors.map(e => `
+        <div class="err-item">
+          <div class="err-meta"><span>[${e.category}]${e.count > 1 ? ' ×' + e.count : ''}</span><span>${e.time}</span></div>
+          <div>${e.message.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+        </div>
+      `).join('');
+    }
+
+    window.addEventListener('error', (e) => {
+      logAppError('RUNTIME', e.message || 'Uncaught script error');
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      const r = e.reason;
+      logAppError('PROMISE', r && r.message ? r.message : String(r));
+    });
+
+    function renderInfoModal() {
+      const body = document.getElementById('infoBody');
+      if (!body) return;
+      const useGeo = document.getElementById('useGeoAirspace')?.checked ?? true;
+      const geoCount = (typeof geoZonesNormalized !== 'undefined') ? geoZonesNormalized.length : 0;
+      const tileKey = document.getElementById('tileSource')?.value || 'osm';
+      const tileName = (typeof TILE_PROVIDERS !== 'undefined' && TILE_PROVIDERS[tileKey]) ? TILE_PROVIDERS[tileKey].name : tileKey;
+      const craftKey = document.getElementById('craft')?.value || 'sportstar';
+      const craft = (typeof AIRCRAFT_PRESETS !== 'undefined' && AIRCRAFT_PRESETS[craftKey]) ? AIRCRAFT_PRESETS[craftKey] : null;
+      const autoAvoid = document.getElementById('autoAvoid')?.checked ? 'ON' : 'OFF';
+      const reserveMin = document.getElementById('reserveMin')?.value || '30';
+      const altFt = document.getElementById('alt')?.value || '3500';
+      const totalAF = (typeof AIRFIELDS !== 'undefined') ? AIRFIELDS.length : 0;
+
+      body.innerHTML = `
+        <div class="info-group">
+          <h3>Active Data Sources &amp; JSON / GeoJSON Files</h3>
+          <div class="info-kv">
+            <div class="k">Airspace Mode</div><div class="v">${useGeo && geoCount > 0 ? 'GeoJSON Polygons (Active)' : 'Built-in Demo Circles (Fallback)'}</div>
+            <div class="k">GeoJSON Source</div><div class="v">${loadedSources.airspaceSource} (${geoCount} normalized zones)</div>
+            <div class="k">Map Tile Layer</div><div class="v">${tileName}</div>
+            <div class="k">Built-in Airfields</div><div class="v">${totalAF} UK airfields, major airports &amp; farm strips</div>
+            <div class="k">Built-in Fallback Zones</div><div class="v">${typeof AIRSPACES !== 'undefined' ? AIRSPACES.length : 0} demo circles (EG P101, EG D133, EG R313, EG D201, EG D323, MAN TMA, BHX CTR, EDI CTR)</div>
+          </div>
+        </div>
+        <div class="info-group">
+          <h3>UK Authority &amp; Disclaimer</h3>
+          <div class="info-kv">
+            <div class="k">Authority Reference</div><div class="v">UK CAA VFR planning prototype (NATS/CAA AIS &amp; NOTAMs are the official authoritative sources)</div>
+            <div class="k">Operational Use</div><div class="v">For planning/prototyping only — never use as sole navigation reference in flight</div>
+            <div class="k">Map Imagery</div><div class="v">OpenStreetMap / CartoDB standard web Mercator tiles (cached locally when triggered)</div>
+          </div>
+        </div>
+        <div class="info-group">
+          <h3>Routing, Fuel &amp; Conflict Rules</h3>
+          <div class="info-kv">
+            <div class="k">Conflict Check</div><div class="v">Segment-vs-polygon intersection &amp; point-in-polygon for GeoJSON; circle distance for built-in fallback</div>
+            <div class="k">Auto-Avoid NFZ</div><div class="v">${autoAvoid} (generates perpendicular detour waypoints with 2.5 NM buffer)</div>
+            <div class="k">Off-Path Alert</div><div class="v">Triggers warning &amp; intercept line when live GPS deviates &gt; 1.5 NM from active route</div>
+            <div class="k">Fuel &amp; W&amp;B Model</div><div class="v">Standard units: kt, ft, NM, kg, L, L/hr · Avgas density ${FUEL_KG_PER_L} kg/L · Reserve: ${reserveMin} min · Altitude: ${altFt} ft</div>
+            <div class="k">Weight Burn Factor</div><div class="v">Effective burn = base burn × (0.88 + 0.24 × load ratio)</div>
+          </div>
+        </div>
+        <div class="info-group">
+          <h3>Active Aircraft Profile</h3>
+          <div class="info-kv">
+            <div class="k">Aircraft</div><div class="v">${craft ? craft.name : craftKey}</div>
+            <div class="k">Cruise / Ceiling</div><div class="v">${craft ? craft.tas + ' kt / ' + craft.ceil + ' ft' : '—'}</div>
+            <div class="k">Fuel / MTOW</div><div class="v">${craft ? craft.maxFuel + ' L max / ' + craft.mtow + ' kg MTOW' : '—'}</div>
+          </div>
+        </div>
+      `;
+    }
+
     // =========================================================================
     // 1. AIRCRAFT PROFILES (CAA Standard Units: kt, ft, NM, kg, L, L/hr)
     // =========================================================================
@@ -692,6 +901,7 @@
               tilesFailedCount++;
               if (tilesLoadedCount === 0 && tilesFailedCount >= 3) {
                 document.getElementById('tileStatus').textContent = `Tiles unavailable offline/blocked — showing built-in UK outline.`;
+                logAppError('TILES', `${provider.name} tiles failed to load (offline or blocked).`);
               }
             };
             img.src = provider.url(z, tx, ty);
@@ -1494,6 +1704,7 @@
       const st = document.getElementById('gpsStatus');
       if (!navigator.geolocation) {
         st.textContent = 'GPS not supported on this device/browser.';
+        logAppError('GPS', 'Geolocation API is not supported on this device/browser.');
         document.getElementById('gpsToggle').checked = false;
         return;
       }
@@ -1512,6 +1723,7 @@
         },
         (err) => {
           st.textContent = `GPS error: ${err.message}`;
+          logAppError('GPS', `Unable to get GPS position: ${err.message}`);
         },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
       );
@@ -1545,6 +1757,7 @@
       }
       if (!('caches' in window)) {
         st.textContent = 'Browser Cache API unavailable (use HTTPS or localhost).';
+        logAppError('CACHE', 'Browser Cache API unavailable (requires HTTPS or localhost).');
         return;
       }
       const cache = await caches.open('aeropath-tiles-v1');
@@ -1660,6 +1873,8 @@
       const feats = (data && Array.isArray(data.features)) ? data.features : [];
       geoAirspaceFeatures = feats;
       geoZonesNormalized = normalizeGeoZones(feats);
+      loadedSources.airspaceSource = sourceLabel;
+      loadedSources.airspaceCount = geoZonesNormalized.length;
       const st = document.getElementById('geoStatus');
       const useGeo = document.getElementById('useGeoAirspace')?.checked ?? true;
       if (st) {
@@ -1680,6 +1895,7 @@
         applyGeoJSON(data, 'repo airspace.geojson');
       } catch (err) {
         st.textContent = `GeoJSON unavailable (${err.message}) — falling back to built-in circles.`;
+        logAppError('GEOJSON', `Failed to load ./airspace.geojson: ${err.message}. Falling back to built-in circles.`);
         computeAndDraw();
       }
     }
@@ -1708,10 +1924,33 @@
           applyGeoJSON(JSON.parse(String(reader.result)), file.name);
         } catch (err) {
           document.getElementById('geoStatus').textContent = `Invalid GeoJSON: ${err.message}`;
+          logAppError('GEOJSON', `Invalid uploaded GeoJSON (${file.name}): ${err.message}`);
         }
       };
       reader.readAsText(file);
     });
+
+
+    // Error Console & System Info Modal Controls
+    const errModal = document.getElementById('errModal');
+    const infoModal = document.getElementById('infoModal');
+    document.getElementById('errConsoleBtn').addEventListener('click', () => {
+      renderErrorConsole();
+      errModal.classList.add('open');
+    });
+    document.getElementById('errCloseBtn').addEventListener('click', () => errModal.classList.remove('open'));
+    document.getElementById('errClearBtn').addEventListener('click', () => {
+      appErrors.length = 0;
+      renderErrorConsole();
+    });
+    errModal.addEventListener('click', (e) => { if (e.target === errModal) errModal.classList.remove('open'); });
+
+    document.getElementById('infoBtn').addEventListener('click', () => {
+      renderInfoModal();
+      infoModal.classList.add('open');
+    });
+    document.getElementById('infoCloseBtn').addEventListener('click', () => infoModal.classList.remove('open'));
+    infoModal.addEventListener('click', (e) => { if (e.target === infoModal) infoModal.classList.remove('open'); });
 
     window.addEventListener('resize', resizeCanvas);
     loadPreset('sportstar');
